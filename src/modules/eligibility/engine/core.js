@@ -31,12 +31,6 @@ const WC_TURNOVER_REQUIREMENT = 0.25;
 const WC_BANK_SHARE = 0.75;
 const WC_TURNOVER_NORM = WC_TURNOVER_REQUIREMENT * WC_BANK_SHARE; // 18.75%
 
-const HOME_LTV_SLABS = [
-  { upTo: 3000000, ltv: 0.9 },
-  { upTo: 7500000, ltv: 0.8 },
-  { upTo: Number.POSITIVE_INFINITY, ltv: 0.75 },
-];
-
 const GOLD_LTV_SLABS = [
   { upTo: 250000, ltv: 0.85 },
   { upTo: 500000, ltv: 0.8 },
@@ -51,17 +45,16 @@ const PRODUCTS = [
     key: "home", label: "Home Loan", family: "term", roi: 8, maxTenureMonths: 360, maturityAge: 70,
     asset: {
       field: "propertyValue",
-      label: "Property Market Value",
-      hint: "Up to 90% of the property market value",
-      ltv: 0.9,
-      ltvSlabs: HOME_LTV_SLABS,
+      label: "Property Current Market Value",
+      hint: "Up to 80% of the property market value",
+      ltv: 0.8,
     },
   },
   {
     key: "lap", label: "Loan Against Property", family: "term", roi: 10.5, maxTenureMonths: 120,
     asset: {
       field: "propertyValue",
-      label: "Property Market Value",
+      label: "Property Current Market Value",
       hint: "Up to 65% of the property market value",
       ltv: 0.65,
       ltvByType: { Residential: 0.8, Commercial: 0.7, Industrial: 0.65 },
@@ -179,9 +172,13 @@ const CREDIT_SCORE_FLOOR = 650;
 
 const creditPolicyFor = (score) => {
   if (!Number.isFinite(score) || score <= 0) return null;
-  if (score >= 750) return { band: "750 and above, excellent", foirCap: FOIR_CAP, securedFoirCap: FOIR_CAP, eligible: true };
-  if (score >= 700) return { band: "700 to 749, good", foirCap: FOIR_CAP, securedFoirCap: FOIR_CAP, eligible: true };
-  if (score >= CREDIT_SCORE_FLOOR) return { band: "650 to 699, fair", foirCap: FOIR_CAP, securedFoirCap: FOIR_CAP, eligible: true };
+  /*
+  Doc §4: unsecured (personal / business) 65% / 55% / 45% aur secured
+  (home / LAP) 70% / 65% / 60% — score band ke hisaab se.
+  */
+  if (score >= 750) return { band: "750 and above, excellent", foirCap: 0.65, securedFoirCap: 0.7, eligible: true };
+  if (score >= 700) return { band: "700 to 749, good", foirCap: 0.55, securedFoirCap: 0.65, eligible: true };
+  if (score >= CREDIT_SCORE_FLOOR) return { band: "650 to 699, fair", foirCap: 0.45, securedFoirCap: 0.6, eligible: true };
   return { band: `under ${CREDIT_SCORE_FLOOR}`, foirCap: 0, securedFoirCap: 0, eligible: false };
 };
 
