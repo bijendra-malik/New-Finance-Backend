@@ -33,6 +33,7 @@ const evaluate = (product, inputs) => {
       propertyValue: inputs.lrdPropertyValue,
       repaymentMonths: LRD_TENURE_YEARS * 12,
       ltvPercent: inputs.lrdLtv,
+      lenderLimit: inputs.lenderLimit,
       deductionPct: inputs.lrdDeduction,
       coveragePct: inputs.lrdCoverage,
       creditScore: inputs.creditScore,
@@ -85,10 +86,12 @@ const evaluate = (product, inputs) => {
       product,
       turnover: inputs.turnover,
       assessmentPct: inputs.wcAssessment,
-      margin: inputs.wcMargin,
+      marginPct: inputs.wcMarginPct,
       currentAssets: inputs.wcCurrentAssets,
       currentLiabilities: inputs.wcCurrentLiabilities,
       mode: inputs.wcMethod,
+      lenderLimit: inputs.lenderLimit,
+      existingLimit: inputs.existingLimit,
       creditScore: inputs.creditScore,
     });
   }
@@ -114,6 +117,8 @@ const evaluate = (product, inputs) => {
       otherCurrentLiabilities: inputs.otherCurrentLiabilities,
       margin: inputs.odMargin,
       mode: inputs.odMode,
+      lenderLimit: inputs.lenderLimit,
+      existingLimit: inputs.existingLimit,
       creditScore: inputs.creditScore,
     });
   }
@@ -125,6 +130,9 @@ const evaluate = (product, inputs) => {
       monthlyIncome: inputs.monthlyIncome,
       existingEmi: inputs.existingEmi,
       months: tenure,
+      ltvPct: inputs.shareLtv,
+      lenderLimit: inputs.lenderLimit,
+      existingExposure: inputs.existingExposure,
       creditScore: inputs.creditScore,
     });
   }
@@ -136,9 +144,10 @@ const evaluate = (product, inputs) => {
     existingEmi: inputs.existingEmi,
     age,
     occupation,
-    tenureMonths: tenure,
+    tenureMonths: inputs.tenureMonths > 0 ? inputs.tenureMonths : tenure,
     assetValue: asset ? inputs[asset.field] : 0,
     downPayment: inputs.vehicleDownPayment,
+    foirPct: inputs.vehicleFoir,
     ltvPct: inputs.vehicleLtv,
     assetType: product.key === "lap" ? inputs.lapAssetType : undefined,
     cityCategory: product.key === "lap" ? inputs.lapCity : undefined,
