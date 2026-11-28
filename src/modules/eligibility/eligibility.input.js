@@ -83,6 +83,8 @@ const FORM_DEFAULTS = {
   lrdCoverage: 70,
   odMode: "turnover",
   wcMethod: "turnover",
+  wcMarginPct: 25,
+  shareLtv: 50,
   goldCarat: 22,
 };
 
@@ -235,6 +237,12 @@ const normalizeInput = (body = {}, productKey) => {
     monthlyIncome,
     annualIncome: usesYearlyIncome ? annualIncomeInput || monthlyIncome * 12 : 0,
     existingEmi: num(body.existingEmi ?? body.emi),
+    tenureMonths: num(body.tenureMonths),
+    vehicleFoir: num(body.vehicleFoir ?? body.foirPct),
+    lenderLimit: num(body.lenderLimit),
+    existingLimit: num(body.existingLimit),
+    existingExposure: num(body.existingExposure),
+    shareLtv: withDefault(body, "shareLtv"),
     propertyValue: num(body.propertyValue),
     turnover: num(body.turnover),
     vehiclePrice: num(body.vehiclePrice),
@@ -267,6 +275,7 @@ const normalizeInput = (body = {}, productKey) => {
     commercialCoApplicant: num(body.commercialCoApplicant),
     commercialLtv: withDefault(body, "commercialLtv"),
     wcAssessment: withDefault(body, "wcAssessment"),
+    wcMarginPct: withDefault(body, "wcMarginPct"),
     wcMargin: num(body.wcMargin),
     wcCurrentAssets: num(body.wcCurrentAssets),
     wcCurrentLiabilities: num(body.wcCurrentLiabilities),
@@ -310,6 +319,9 @@ const normalizeInput = (body = {}, productKey) => {
     if (product.key === "lap" && lapPropertyType === "Other" && !lapPropertyOther) {
       errors.lapPropertyOther = "Name the property type";
     }
+    if (product.key === "lap" && inputs.lapUsage === "Rented out" && inputs.lapRent <= 0) {
+      errors.lapRent = "Enter the monthly rent received";
+    }
   }
 
   if (family === "lrd") {
@@ -328,7 +340,11 @@ const normalizeInput = (body = {}, productKey) => {
 
   if (family === "project") {
     if (inputs.projectCost <= 0) errors.projectCost = "Enter the total project cost";
-    else if (inputs.projectContribution >= inputs.projectCost) {
+    else if (inputs.projectContribution <= 0) {
+      errors.projectContribution = "Enter the promoter's own contribution";
+    } else if (inputs.projectContribution < 0.2 * inputs.projectCost) {
+      errors.projectContribution = "Promoter contribution must be at least 20% of the project cost";
+    } else if (inputs.projectContribution >= inputs.projectCost) {
       errors.projectContribution = "Promoter contribution must be less than the project cost";
     }
   }
