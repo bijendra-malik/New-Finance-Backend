@@ -1,4 +1,4 @@
-/* OD / CC working capital — 1:1 port of eligibility/models/workingCapital.ts. */
+/* OD / CC working capital — drawing power + MPBF. Doc §14. */
 
 const {
   DEBTOR_MARGIN,
@@ -26,6 +26,8 @@ const workingCapitalEligibility = (input) => {
   const workingCapitalGap = currentAssets - otherCurrentLiabilities;
 
   const margin = Math.max(0, input.margin || 0);
+  const lenderLimit = roundTo(Math.max(0, input.lenderLimit || 0), 1000);
+  const existingLimit = roundTo(Math.max(0, input.existingLimit || 0), 1000);
   const mode = input.mode === "drawingPower" ? "drawingPower" : "turnover";
   const turnoverLimit = roundTo(turnover * WC_TURNOVER_NORM, 1000);
   const drawingPower = roundTo(
@@ -60,11 +62,18 @@ const workingCapitalEligibility = (input) => {
   const caps = [
     { key: "turnover", label: `Turnover method (${Math.round(WC_TURNOVER_NORM * 10000) / 100}%)`, value: turnoverLimit },
   ];
-  if (mode === "drawingPower") {
+  if (hasBalanceSheet) {
     caps.push({ key: "drawing", label: "Drawing power on stock and receivables", value: drawingPower });
+    if (mpbf > 0) {
+      caps.push({ key: "mpbf", label: "Cash flow / MPBF limit", value: mpbf });
+    }
+  }
+  if (lenderLimit > 0) {
+    caps.push({ key: "lender", label: "Lender's maximum limit", value: lenderLimit });
   }
 
-  const limit = Math.min(...caps.map((cap) => cap.value));
+  const grossLimit = Math.min(...caps.map((cap) => cap.value));
+  const limit = Math.max(0, grossLimit - existingLimit);
   const binding = caps.reduce((lowest, cap) => (cap.value < lowest.value ? cap : lowest)).label;
   const usable = hasBalanceSheet ? Math.min(drawingPower, limit) : limit;
   const currentRatio = currentAssets / (otherCurrentLiabilities + limit || 1);
@@ -79,6 +88,8 @@ const workingCapitalEligibility = (input) => {
     usable,
     currentRatio,
     currentRatioRequired: 1.33,
+    grossLimit,
+    existingLimit,
   };
 
   if (limit < MIN_LOAN) {
@@ -104,10 +115,9 @@ const workingCapitalEligibility = (input) => {
     caps,
     binding,
     foir: null,
-    message:
-      mode === "drawingPower"
-        ? `The ${money(limit)} limit is the lower of the turnover norm (${money(turnoverLimit)}) and the ${money(drawingPower)} drawing power on stock and receivables after ${money(margin)} of margin.`
-        : `A ${money(limit)} limit is ${Math.round(WC_TURNOVER_NORM * 10000) / 100}% of your ${money(turnover)} turnover${hasBalanceSheet ? `, with ${money(usable)} drawable against stock and debtors` : ""}.`,
+    message: hasBalanceSheet
+      ? `The ${money(limit)} limit is the lowest of the turnover norm (${money(turnoverLimit)}), ${money(drawingPower)} of drawing power and ${money(mpbf)} of MPBF${existingLimit > 0 ? `, net of the ${money(existingLimit)} already running` : ""}; ${money(usable)} is drawable against stock and receivables.`
+      : `A ${money(limit)} limit is ${Math.round(WC_TURNOVER_NORM * 10000) / 100}% of your ${money(turnover)} turnover${existingLimit > 0 ? `, net of the ${money(existingLimit)} already running` : ""}.`,
     suggestions: [
       ...(hasBalanceSheet && currentRatio < 1.33
         ? ["A current ratio below 1.33:1 usually needs more long-term funds in the business before sanction."]
