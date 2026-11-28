@@ -2,7 +2,7 @@
 Eligibility calculator — engine + input validation tests.
 
 Pure functions only (no DB): personal loan ke exact numbers, saare rejection
-points, ek hi 70% FOIR policy, flat body validation aur route wiring.
+points, credit-score FOIR bands, flat body validation aur route wiring.
 */
 
 const { normalizeInput, productSlug } = require("../src/modules/eligibility/eligibility.input");
@@ -32,24 +32,24 @@ describe("personal loan eligibility (website parity)", () => {
   it("sanctions the FOIR cap over the product tenure", () => {
     const { outcome } = run(personalBody());
 
-    /* Personal loans use 70% FOIR; ₹80,000 × 70% = ₹56,000 EMI room. */
+    /* Score 760 → unsecured FOIR 65%; ₹80,000 × 65% = ₹52,000 EMI room. */
     expect(outcome.eligible).toBe(true);
     expect(outcome.roi).toBe(12);
     expect(outcome.months).toBe(60);
-    expect(outcome.headline).toBe(2517482);
-    expect(outcome.monthly).toBe(56000);
-    expect(outcome.caps).toEqual([{ key: "foir", label: "Repayment capacity", value: 2517482 }]);
+    expect(outcome.headline).toBe(2337000);
+    expect(outcome.monthly).toBe(51985);
+    expect(outcome.caps).toEqual([{ key: "foir", label: "Repayment capacity", value: 2337000 }]);
     expect(outcome.binding).toBe("Repayment capacity");
-    expect(outcome.credit).toEqual({ score: 760, band: "750 and above, excellent", foirCap: 0.7 });
-    /* EMI rounded loan par banti hai, isliye 0.7 ke bilkul barabar nahi. */
-    expect(outcome.foir.used).toBeCloseTo(0.7, 3);
+    expect(outcome.credit).toEqual({ score: 760, band: "750 and above, excellent", foirCap: 0.65 });
+    /* EMI rounded loan par banti hai, isliye 0.65 ke bilkul barabar nahi. */
+    expect(outcome.foir.used).toBeCloseTo(0.65, 3);
   });
 
   it("keeps the estimate to whole rupees without exceeding EMI capacity", () => {
     const { outcome } = run(personalBody({ monthlyIncome: 16000, existingEmi: 0 }));
-    expect(outcome.headline).toBe(503496);
-    expect(outcome.monthly).toBe(11200);
-    expect(outcome.foir.used).toBeLessThanOrEqual(0.7);
+    expect(outcome.headline).toBe(467000);
+    expect(outcome.monthly).toBe(10388);
+    expect(outcome.foir.used).toBeLessThanOrEqual(0.65);
   });
 });
 
@@ -85,18 +85,46 @@ describe("personal loan rejection points", () => {
   });
 });
 
-describe("shared 70% FOIR policy", () => {
+describe("credit score FOIR bands", () => {
   it.each([
-    ["personal", {}],
-    ["business", {}],
-    ["home", { propertyValue: 5000000 }],
-    ["lap", { propertyValue: 5000000 }],
-    ["vehicleLoan", { vehiclePrice: 3000000, vehicleFoir: 50 }],
-  ])("uses 70%% FOIR for %s across eligible score bands", (product, fields) => {
-    for (const creditScore of [650, 700, 750]) {
-      const { outcome } = run(personalBody({ product, ...fields, creditScore }));
-      expect(outcome.credit.foirCap).toBe(0.7);
+    { creditScore: 650, band: "650 to 699, fair", unsecured: 0.45, secured: 0.6 },
+    { creditScore: 700, band: "700 to 749, good", unsecured: 0.55, secured: 0.65 },
+    { creditScore: 750, band: "750 and above, excellent", unsecured: 0.65, secured: 0.7 },
+  ])("uses the $band band", ({ creditScore, band, unsecured, secured }) => {
+    for (const product of ["personal", "business"]) {
+      const { outcome } = run(personalBody({ product, creditScore }));
+      expect(outcome.credit).toMatchObject({ score: creditScore, band, foirCap: unsecured });
     }
+    for (const product of ["home", "lap"]) {
+      const { outcome } = run(personalBody({ product, propertyValue: 5000000, creditScore }));
+      expect(outcome.credit).toMatchObject({ score: creditScore, band, foirCap: secured });
+    }
+  });
+
+  it("matches the website on a rented-out LAP at 690", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "lap",
+        creditScore: 690,
+        monthlyIncome: 150000,
+        existingEmi: 10000,
+        propertyValue: 15000000,
+        lapPropertyType: "Other",
+        lapPropertyOther: "Agricultural land",
+        lapCity: "C",
+        lapUsage: "Rented out",
+        lapRent: 45000,
+      }),
+    );
+
+    /* Website parity: 60% secured FOIR on ₹1,83,750 counted income. */
+    expect(outcome.headline).toBe(7429000);
+    expect(outcome.monthly).toBe(100243);
+    expect(outcome.caps).toContainEqual({
+      key: "asset",
+      label: "Property Current Market Value × 60%",
+      value: 9000000,
+    });
   });
 
   /* Baaki family engines apna FOIR `foir.used` me report karte hain. */
@@ -259,8 +287,30 @@ describe("eligibility input validation", () => {
 
   it("requires the asset value for a home loan", () => {
     expect(() => normalizeInput(personalBody({ product: "home", propertyValue: "" }))).toThrow(
-      "Enter the property market value",
+      "Enter the property current market value",
     );
+  });
+
+  it("requires at least 20% promoter contribution for a project loan", () => {
+    expect(() =>
+      normalizeInput(
+        personalBody({ product: "projectLoan", projectCost: 10000000, projectContribution: 500000 }),
+      ),
+    ).toThrow("Promoter contribution must be at least 20% of the project cost");
+  });
+
+  it("requires rent when a LAP property is rented out", () => {
+    expect(() =>
+      normalizeInput(
+        personalBody({
+          product: "lap",
+          propertyValue: 5000000,
+          lapPropertyType: "Residential",
+          lapUsage: "Rented out",
+          lapRent: "",
+        }),
+      ),
+    ).toThrow("Enter the monthly rent received");
   });
 });
 
@@ -314,6 +364,110 @@ describe("family engines", () => {
     expect(outcome.headline).toBe(3750000);
     expect(outcome.monthlyLabel).toBe("Interest at full draw");
     expect(outcome.monthly).toBe(39063);
+  });
+});
+
+describe("specification worked examples (§17)", () => {
+  it("prices the personal loan at the 55% band", () => {
+    const { outcome } = run(
+      personalBody({ creditScore: 720, monthlyIncome: 80000, existingEmi: 10000, tenureMonths: 60 }),
+    );
+
+    expect(outcome.headline).toBe(1528000);
+    expect(outcome.monthly).toBe(33990);
+  });
+
+  it("caps the home loan at 80% of the property value", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "home",
+        creditScore: 780,
+        monthlyIncome: 150000,
+        existingEmi: 15000,
+        tenureMonths: 300,
+        propertyValue: 9000000,
+      }),
+    );
+
+    expect(outcome.headline).toBe(7200000);
+    expect(outcome.months).toBe(300);
+    expect(outcome.binding).toBe("Property Current Market Value × 80%");
+  });
+
+  it("caps the vehicle loan at the on-road price less down payment", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "vehicleLoan",
+        creditScore: 700,
+        monthlyIncome: 60000,
+        existingEmi: 5000,
+        tenureMonths: 60,
+        vehiclePrice: 1200000,
+        vehicleDownPayment: 200000,
+        vehicleFoir: 50,
+      }),
+    );
+
+    expect(outcome.headline).toBe(1000000);
+    expect(outcome.binding).toBe("On-road price less down payment");
+  });
+
+  it("values gold against the income it can service", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "goldLoan",
+        creditScore: 780,
+        monthlyIncome: 50000,
+        existingEmi: 0,
+        goldGrams: 100,
+        goldRate: 6000,
+      }),
+    );
+
+    expect(outcome.headline).toBe(400000);
+    expect(outcome.binding).toBe("Repayment capacity");
+  });
+
+  it("applies the MPBF cap to an OD / CC limit", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "odCcLimit",
+        creditScore: 780,
+        monthlyIncome: 1,
+        existingEmi: 0,
+        turnover: 30000000,
+        stock: 4000000,
+        debtors: 3000000,
+        otherCurrentLiabilities: 2000000,
+        odMargin: 500000,
+        odMode: "turnover",
+      }),
+    );
+
+    expect(outcome.headline).toBe(3250000);
+    expect(outcome.binding).toBe("Cash flow / MPBF limit");
+    expect(outcome.monthly).toBe(27083);
+    expect(outcome.workCapital.mpbf).toBe(3250000);
+    expect(outcome.workCapital.currentRatio).toBeCloseTo(1.33, 2);
+  });
+
+  it("caps the education loan at the course cost", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "educationLoan",
+        creditScore: 780,
+        monthlyIncome: 120000,
+        existingEmi: 0,
+        tenureMonths: 84,
+        eduFees: 2000000,
+        eduHostel: 200000,
+        eduOther: 100000,
+        eduScholarship: 0,
+        eduMargin: 300000,
+      }),
+    );
+
+    expect(outcome.headline).toBe(2000000);
   });
 });
 
