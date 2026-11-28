@@ -65,7 +65,21 @@ const lrdEligibility = (input) => {
   const discountedRent = presentValueOfAnnuity(supportedEmi, roi, leaseMonths);
   const rentalLimit = roundTo(discountedRent, 1000);
   const propertyLimit = roundTo(propertyValue * ltv, 1000);
-  const value = Math.min(rentalLimit, propertyLimit);
+  const lenderLimit = roundTo(Math.max(0, input.lenderLimit || 0), 1000);
+  const caps = [
+    {
+      key: "lease",
+      label: `Rent after ${Math.round(deduction * 100)}% deduction at ${Math.round(coverage * 100)}% coverage`,
+      value: rentalLimit,
+    },
+    { key: "asset", label: `${Math.round(ltv * 100)}% of the property value`, value: propertyLimit },
+  ];
+  if (lenderLimit > 0) {
+    caps.push({ key: "lender", label: "Lender's maximum limit", value: lenderLimit });
+  }
+
+  const value = Math.min(...caps.map((cap) => cap.value));
+  const binding = caps.reduce((lowest, cap) => (cap.value < lowest.value ? cap : lowest)).label;
   const emi = emiForPrincipal(value, roi, months);
   const lease = {
     rent,
@@ -76,19 +90,11 @@ const lrdEligibility = (input) => {
     discountedRent,
     rentalLimit,
     propertyLimit,
+    lenderLimit,
     netRent,
     supportedEmi,
     interest: Math.max(0, Math.round(emi * months - value)),
   };
-  const caps = [
-    {
-      key: "lease",
-      label: `Rent after ${Math.round(deduction * 100)}% deduction at ${Math.round(coverage * 100)}% coverage`,
-      value: rentalLimit,
-    },
-    { key: "asset", label: `${Math.round(ltv * 100)}% of the property value`, value: propertyLimit },
-  ];
-  const binding = rentalLimit <= propertyLimit ? caps[0].label : caps[1].label;
 
   if (value < MIN_LOAN) {
     return Object.assign(
@@ -136,11 +142,11 @@ const formulaFor = (family) => {
     case "turnover":
       return `Turnover method: requirement = turnover × ${Math.round(WC_ASSESSMENT_PCT * 10000) / 100}%, less margin · Drawing power = current assets − current liabilities − margin · Limit = min(turnover norm, drawing power)`;
     case "wc":
-      return "Turnover method: requirement = turnover × 25%, bank finance = requirement × 75% (18.75% of turnover) · Drawing power = eligible stock + eligible receivables − margin − deductions · Limit = min(turnover norm, drawing power)";
+      return "Turnover method: requirement = turnover × 25%, bank finance = requirement × 75% (18.75% of turnover) · Drawing power = eligible stock + eligible receivables − margin − deductions · Limit = min(turnover norm, drawing power, MPBF)";
     case "lrd":
       return "Net rent = rent × (1 − deduction) · Supported EMI = net rent × coverage · Loan = min(present value of that EMI over the remaining lease, property value × LTV)";
     case "share":
-      return "Loan = market value of approved shares × LTV (50%)";
+      return "Loan = market value of approved shares × LTV (50% default, 20%–60%), net of the loan already drawn";
     case "gold":
       return "Value = net weight × today's rate for the selected purity · Loan = value × LTV (85% ≤ ₹2.5L, 80% ≤ ₹5L, 75% above)";
     default:
