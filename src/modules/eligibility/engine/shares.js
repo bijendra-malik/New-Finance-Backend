@@ -1,4 +1,4 @@
-/* Loan against shares — 1:1 port of eligibility/models/shares.ts. */
+/* Loan against shares. Doc §8. */
 
 const {
   FOIR_CAP,
@@ -24,6 +24,9 @@ const shareEligibility = (input) => {
   const roi = input.roi && input.roi > 0 ? input.roi : product.roi;
   const months = Math.max(6, Math.min(product.maxTenureMonths, Math.round(input.months) || product.maxTenureMonths));
   const value = Math.max(0, input.marketValue);
+  const ltv = Math.min(0.6, Math.max(0.2, (input.ltvPct !== undefined ? input.ltvPct : SHARE_LTV * 100) / 100));
+  const lenderLimit = roundTo(Math.max(0, input.lenderLimit || 0), 1000);
+  const existingExposure = Math.max(0, input.existingExposure || 0);
 
   if (value <= 0) {
     return holding(
@@ -35,8 +38,11 @@ const shareEligibility = (input) => {
   }
 
   const caps = [
-    { key: "asset", label: `Share value × ${Math.round(SHARE_LTV * 100)}%`, value: roundTo(value * SHARE_LTV, 1000) },
+    { key: "asset", label: `Pledged shares × ${Math.round(ltv * 100)}%`, value: roundTo(value * ltv, 1000) },
   ];
+  if (lenderLimit > 0) {
+    caps.push({ key: "lender", label: "Lender's maximum limit", value: lenderLimit });
+  }
 
   if (income > 0) {
     const headroom = Math.max(0, income * FOIR_CAP - existing);
@@ -44,9 +50,11 @@ const shareEligibility = (input) => {
     if (capacity > 0) caps.push({ key: "foir", label: "Repayment capacity", value: capacity });
   }
 
-  const loan = Math.min(...caps.map((cap) => cap.value));
+  const grossLoan = Math.min(...caps.map((cap) => cap.value));
+  const loan = Math.max(0, grossLoan - existingExposure);
   const binding = caps.reduce((lowest, cap) => (cap.value < lowest.value ? cap : lowest)).label;
   const emi = emiForPrincipal(loan, roi, months);
+  const share = { value, ltv, gross: grossLoan, existingExposure };
 
   if (existing > 0 && income <= 0) {
     return holding(
@@ -75,11 +83,13 @@ const shareEligibility = (input) => {
     return Object.assign(
       holding(
         "Indicative loan against shares",
-        `A ${money(value)} holding at ${Math.round(SHARE_LTV * 100)}% LTV supports less than the ${money(MIN_SHARE_LOAN)} most lenders will sanction.`,
+        existingExposure > 0
+          ? `After netting the ${money(existingExposure)} already drawn against this holding, less than the ${money(MIN_SHARE_LOAN)} most lenders will sanction is left.`
+          : `A ${money(value)} holding at ${Math.round(ltv * 100)}% LTV supports less than the ${money(MIN_SHARE_LOAN)} most lenders will sanction.`,
         ["Pledge a larger holding, or add a monthly income so repayment capacity sets the limit."],
         "BELOW_MIN_LOAN",
       ),
-      { caps, binding, roi, months, share: { value, ltv: SHARE_LTV } },
+      { caps, binding, roi, months, share },
     );
   }
 
@@ -96,10 +106,10 @@ const shareEligibility = (input) => {
     foir: income > 0
       ? { used: (existing + emi) / income, headroom: Math.max(0, income * FOIR_CAP - existing - emi), income, existing }
       : null,
-    message: `Shares worth ${money(value)} at a ${Math.round(SHARE_LTV * 100)}% LTV support ${money(loan)}, repayable over ${tenureText(months)}.`,
+    message: `Shares worth ${money(value)} at a ${Math.round(ltv * 100)}% LTV support ${money(grossLoan)}${existingExposure > 0 ? `, and ${money(loan)} after netting the ${money(existingExposure)} already drawn` : ""}, repayable over ${tenureText(months)}.`,
     suggestions: [],
     reasonCode: null,
-    share: { value, ltv: SHARE_LTV },
+    share,
   };
 };
 
