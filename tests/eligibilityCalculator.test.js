@@ -279,10 +279,19 @@ describe("eligibility input validation", () => {
     expect(() => normalizeInput(personalBody({ creditScore: 950 }))).toThrow("Credit scores run from 300 to 900");
   });
 
+  it("rejects fractional and malformed numeric credit scores", () => {
+    expect(() => normalizeInput(personalBody({ creditScore: 650.5 }))).toThrow("Credit scores run from 300 to 900");
+    expect(() => normalizeInput(personalBody({ creditScore: "650abc" }))).toThrow("Credit scores run from 300 to 900");
+  });
+
   it("rejects applicants older than 65", () => {
     expect(() => normalizeInput(personalBody({ dob: "1950-01-15" }))).toThrow(
       "Applicants must be 65 years old or younger",
     );
+  });
+
+  it("rejects malformed numeric income as missing income", () => {
+    expect(() => normalizeInput(personalBody({ monthlyIncome: "80000abc" }))).toThrow("Enter your monthly income");
   });
 
   it("requires the asset value for a home loan", () => {
@@ -458,6 +467,20 @@ describe("specification worked examples (§17)", () => {
 
     expect(outcome.roi).toBe(12);
     expect(outcome.headline).toBe(1080000);
+  });
+
+  it("honours a commercial property ROI override", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "commercialPurchase",
+        propertyValue: 10000000,
+        monthlyIncome: 100000,
+        commercialRent: 100000,
+        roi: 12,
+      }),
+    );
+
+    expect(outcome.roi).toBe(12);
   });
 
   it("values gold against the income it can service", () => {
