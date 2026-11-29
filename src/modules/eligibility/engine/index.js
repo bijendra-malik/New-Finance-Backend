@@ -43,6 +43,7 @@ const evaluate = (product, inputs) => {
   if (product.family === "education") {
     return educationEligibility({
       product,
+      roi: inputs.roi,
       months: tenure,
       courseFees: inputs.eduFees,
       hostelCost: inputs.eduHostel,
@@ -70,6 +71,7 @@ const evaluate = (product, inputs) => {
   if (product.family === "commercial") {
     return commercialEligibility({
       product,
+      roi: inputs.roi,
       months: tenure,
       propertyValue: inputs.propertyValue,
       monthlyRent: inputs.commercialRent,
@@ -99,6 +101,7 @@ const evaluate = (product, inputs) => {
   if (product.family === "gold") {
     return goldEligibility({
       product,
+      roi: inputs.roi,
       grams: inputs.goldGrams,
       ratePerGram: inputs.goldRate,
       months: tenure,
@@ -126,6 +129,7 @@ const evaluate = (product, inputs) => {
   if (product.family === "share") {
     return shareEligibility({
       product,
+      roi: inputs.roi,
       marketValue: inputs.shareValue,
       monthlyIncome: inputs.monthlyIncome,
       existingEmi: inputs.existingEmi,
