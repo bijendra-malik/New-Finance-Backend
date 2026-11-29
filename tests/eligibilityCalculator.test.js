@@ -412,6 +412,54 @@ describe("specification worked examples (§17)", () => {
     expect(outcome.binding).toBe("On-road price less down payment");
   });
 
+  it("keeps the vehicle FOIR at its 50% default when the field is not sent", () => {
+    const withDefault = run(
+      personalBody({
+        product: "vehicleLoan",
+        creditScore: 700,
+        monthlyIncome: 60000,
+        existingEmi: 5000,
+        tenureMonths: 60,
+        vehiclePrice: 1200000,
+        vehicleDownPayment: 200000,
+      }),
+    );
+    const explicit = run(
+      personalBody({
+        product: "vehicleLoan",
+        creditScore: 700,
+        monthlyIncome: 60000,
+        existingEmi: 5000,
+        tenureMonths: 60,
+        vehiclePrice: 1200000,
+        vehicleDownPayment: 200000,
+        vehicleFoir: 50,
+      }),
+    );
+
+    expect(withDefault.input.inputs.vehicleFoir).toBe(50);
+    expect(withDefault.outcome.headline).toBe(explicit.outcome.headline);
+    expect(withDefault.outcome.headline).toBe(1000000);
+  });
+
+  it("honours a vehicle ROI override above zero", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "vehicleLoan",
+        creditScore: 700,
+        monthlyIncome: 60000,
+        existingEmi: 5000,
+        tenureMonths: 60,
+        vehiclePrice: 1200000,
+        vehicleDownPayment: 0,
+        roi: 12,
+      }),
+    );
+
+    expect(outcome.roi).toBe(12);
+    expect(outcome.headline).toBe(1080000);
+  });
+
   it("values gold against the income it can service", () => {
     const { outcome } = run(
       personalBody({

@@ -145,6 +145,7 @@ const evaluate = (product, inputs) => {
     age,
     occupation,
     tenureMonths: inputs.tenureMonths > 0 ? inputs.tenureMonths : tenure,
+    roi: inputs.roi,
     assetValue: asset ? inputs[asset.field] : 0,
     downPayment: inputs.vehicleDownPayment,
     foirPct: inputs.vehicleFoir,

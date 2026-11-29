@@ -76,6 +76,7 @@ const FORM_DEFAULTS = {
   lapCity: "Metropolitan",
   lapUsage: "Self-occupied",
   vehicleLtv: 90,
+  vehicleFoir: 50,
   commercialLtv: 70,
   projectDscr: 1.25,
   wcAssessment: 18.75,
@@ -254,7 +255,9 @@ const normalizeInput = (body = {}, productKey) => {
     annualIncome: usesYearlyIncome ? annualIncomeInput || monthlyIncome * 12 : 0,
     existingEmi: num(body.existingEmi ?? body.emi),
     tenureMonths: num(body.tenureMonths),
-    vehicleFoir: num(body.vehicleFoir ?? body.foirPct),
+    /* Doc §3 / §6.2: vehicle ka default FOIR 50% — field na bheje to bhi wahi. */
+    vehicleFoir: num(body.vehicleFoir ?? body.foirPct) || FORM_DEFAULTS.vehicleFoir,
+    roi: num(body.roi),
     lenderLimit: num(body.lenderLimit),
     existingLimit: num(body.existingLimit),
     existingExposure: num(body.existingExposure),
