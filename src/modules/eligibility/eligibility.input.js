@@ -98,7 +98,9 @@ const text = (value) => {
 /* Wahi behaviour jo website ka num() deta hai: sirf positive finite. */
 const num = (value) => {
   if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : 0;
-  const parsed = Number.parseFloat(text(value).replace(/[,₹\s]/g, ""));
+  const cleaned = text(value).replace(/[,₹\s]/g, "");
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) return 0;
+  const parsed = Number(cleaned);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
@@ -187,9 +189,9 @@ const parseDateOfBirth = (body = {}) => {
 
 /* Pooray saal — DOB se aaj tak. */
 const ageOn = (date, now = new Date()) => {
-  let age = now.getFullYear() - date.getFullYear();
-  const monthDiff = now.getMonth() - date.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < date.getDate())) age -= 1;
+  let age = now.getUTCFullYear() - date.getUTCFullYear();
+  const monthDiff = now.getUTCMonth() - date.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < date.getUTCDate())) age -= 1;
   return age;
 };
 
@@ -390,7 +392,7 @@ const normalizeInput = (body = {}, productKey) => {
   }
 
   if (!text(body.creditScore)) errors.creditScore = "Enter your credit score";
-  else if (inputs.creditScore < 300 || inputs.creditScore > 900) {
+  else if (!Number.isInteger(inputs.creditScore) || inputs.creditScore < 300 || inputs.creditScore > 900) {
     errors.creditScore = "Credit scores run from 300 to 900";
   }
 
