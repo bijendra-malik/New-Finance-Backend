@@ -111,7 +111,7 @@ describe("credit score FOIR bands", () => {
         propertyValue: 15000000,
         lapPropertyType: "Other",
         lapPropertyOther: "Agricultural land",
-        lapCity: "C",
+        lapCity: "Smaller Town",
         lapUsage: "Rented out",
         lapRent: 45000,
       }),
