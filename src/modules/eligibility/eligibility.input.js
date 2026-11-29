@@ -109,6 +109,22 @@ const withDefault = (body, key) => {
 const normalizeLabel = (value) =>
   text(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+/*
+Website ka City select labels bhejta hai (Metropolitan / Large City / Smaller
+Town); purane clients A / B / C bhejte hain. Engine cityAdjustment codes par
+chalta hai, isliye dono ko yahan code me badal dete hain.
+*/
+const CITY_CODES = {
+  a: "A",
+  metropolitan: "A",
+  b: "B",
+  "large city": "B",
+  c: "C",
+  "smaller town": "C",
+};
+
+const lapCityCode = (value) => CITY_CODES[normalizeLabel(value)] || FORM_DEFAULTS.lapCity;
+
 const resolveProduct = (value) => {
   const raw = text(value);
   if (!raw) return null;
@@ -250,7 +266,7 @@ const normalizeInput = (body = {}, productKey) => {
     lapPropertyOther,
     lapAssetType:
       lapPropertyType === "Other" ? lapPropertyOther || "Other" : lapPropertyType,
-    lapCity: text(body.lapCity) || FORM_DEFAULTS.lapCity,
+    lapCity: lapCityCode(body.lapCity),
     lapUsage: text(body.lapUsage) || FORM_DEFAULTS.lapUsage,
     lapRent: num(body.lapRent),
     lapExistingLoan: num(body.lapExistingLoan),
