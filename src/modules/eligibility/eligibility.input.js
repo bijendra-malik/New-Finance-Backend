@@ -73,7 +73,7 @@ const takesYearlyIncome = (occupation) => YEARLY_OCCUPATIONS.includes(normalizeL
 /* INITIAL_FORM ke wahi defaults jo calculation me use hote hain. */
 const FORM_DEFAULTS = {
   lapPropertyType: "Residential",
-  lapCity: "A",
+  lapCity: "Metropolitan",
   lapUsage: "Self-occupied",
   vehicleLtv: 90,
   commercialLtv: 70,
@@ -110,20 +110,20 @@ const normalizeLabel = (value) =>
   text(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /*
-Website ka City select labels bhejta hai (Metropolitan / Large City / Smaller
-Town); purane clients A / B / C bhejte hain. Engine cityAdjustment codes par
-chalta hai, isliye dono ko yahan code me badal dete hain.
+City ki asli value select ka label hai: Metropolitan / Large City / Smaller Town.
+Sirf purane clients/records me A / B / C milta hai, isliye usse naam me badal
+dete hain — store aur response dono me naam hi jaata hai.
 */
-const CITY_CODES = {
-  a: "A",
-  metropolitan: "A",
-  b: "B",
-  "large city": "B",
-  c: "C",
-  "smaller town": "C",
+const CITY_NAMES = {
+  a: "Metropolitan",
+  metropolitan: "Metropolitan",
+  b: "Large City",
+  "large city": "Large City",
+  c: "Smaller Town",
+  "smaller town": "Smaller Town",
 };
 
-const lapCityCode = (value) => CITY_CODES[normalizeLabel(value)] || FORM_DEFAULTS.lapCity;
+const lapCityName = (value) => CITY_NAMES[normalizeLabel(value)] || FORM_DEFAULTS.lapCity;
 
 const resolveProduct = (value) => {
   const raw = text(value);
@@ -266,7 +266,7 @@ const normalizeInput = (body = {}, productKey) => {
     lapPropertyOther,
     lapAssetType:
       lapPropertyType === "Other" ? lapPropertyOther || "Other" : lapPropertyType,
-    lapCity: lapCityCode(body.lapCity),
+    lapCity: lapCityName(body.lapCity),
     lapUsage: text(body.lapUsage) || FORM_DEFAULTS.lapUsage,
     lapRent: num(body.lapRent),
     lapExistingLoan: num(body.lapExistingLoan),
