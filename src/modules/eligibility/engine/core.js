@@ -59,7 +59,7 @@ const PRODUCTS = [
       ltv: 0.65,
       ltvByType: { Residential: 0.8, Commercial: 0.7, Industrial: 0.65 },
       ltvForOtherType: 0.7,
-      cityAdjustment: { A: 0, B: 0.05, C: 0.1 },
+      cityAdjustment: { Metropolitan: 0, "Large City": 0.05, "Smaller Town": 0.1 },
     },
   },
   {
@@ -100,6 +100,28 @@ const money = (value) => `₹${Math.round(value).toLocaleString("en-IN")}`;
 
 /* ── Asset LTV ───────────────────────────────────────────────────────────── */
 
+/*
+City select labels hi value hain (Metropolitan / Large City / Smaller Town).
+Purane records me A / B / C pada hai, isliye LTV lagane se pehle naam me
+normalize karte hain.
+*/
+const CITY_NAMES = {
+  a: "Metropolitan",
+  metropolitan: "Metropolitan",
+  b: "Large City",
+  "large city": "Large City",
+  c: "Smaller Town",
+  "smaller town": "Smaller Town",
+};
+
+const cityNameFor = (value) =>
+  CITY_NAMES[
+    String(value || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+  ] || "";
+
 const assetLtvFor = (asset, value, type, city) => {
   let ltv = asset.ltv;
   if (type && asset.ltvByType) {
@@ -113,7 +135,7 @@ const assetLtvFor = (asset, value, type, city) => {
     const slab = asset.ltvSlabs.find(({ upTo, ltv: slabLtv }) => value * slabLtv <= upTo);
     if (slab) ltv = slab.ltv;
   }
-  if (city && asset.cityAdjustment) ltv -= asset.cityAdjustment[city] || 0;
+  if (city && asset.cityAdjustment) ltv -= asset.cityAdjustment[cityNameFor(city)] || 0;
   return Math.max(0.3, ltv);
 };
 
