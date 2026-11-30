@@ -4,7 +4,13 @@ const mongoose = require("mongoose");
 const { EligibilityCheck } = require("./eligibility.model");
 const { rateCard, calculateEligibility } = require("./eligibility.rules");
 const { normalizeInput, resolveProduct, legacyCodeFor, text } = require("./eligibility.input");
-const { FOIR_CAP, PRODUCTS, RENTAL_HAIRCUT, assetLtvFor } = require("./engine/core");
+const {
+  FOIR_CAP,
+  PRODUCTS,
+  RENTAL_HAIRCUT,
+  assetLtvFor,
+  commercialLtvFor,
+} = require("./engine/core");
 const { nextEligibilityCheckNo } = require("../../utils/sequence");
 
 /*
@@ -70,6 +76,25 @@ const propertyView = (item) => {
   };
 };
 
+/*
+Commercial purchase ka property block — LAP ke propertyView jaisa, saved
+inputs se. LTV engine ke helper se aata hai, isliye cap label aur yahan ka
+number kabhi alag nahi ho sakte.
+*/
+const commercialView = (item) => {
+  /* Purane records me family khaali ho sakta hai — productKey se bhi pehchano. */
+  if (item.family !== "commercial" && item.productKey !== "commercialPurchase") return null;
+
+  const inputs = item.inputs || {};
+
+  return {
+    propertyValue: Number(inputs.propertyValue) || 0,
+    ltvPercent: Math.round(commercialLtvFor(Number(inputs.commercialLtv)) * 100),
+    monthlyRent: Number(inputs.commercialRent) || 0,
+    coApplicantIncome: Number(inputs.commercialCoApplicant) || 0,
+  };
+};
+
 /* Ek hi flat view — public response aur admin list dono isi shape par chalte hain. */
 const toCheckView = (doc) => {
   const item = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
@@ -96,6 +121,7 @@ const toCheckView = (doc) => {
     monthlyIncome: item.monthlyIncome || 0,
     annualIncome: item.annualIncome || 0,
     property: propertyView(item),
+    commercial: commercialView(item),
     existingEmi: item.existingEmi || 0,
     creditScore: item.creditScore || 0,
     netIncome: item.netIncome || 0,
