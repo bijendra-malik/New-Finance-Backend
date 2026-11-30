@@ -26,6 +26,10 @@ const RENTAL_HAIRCUT = 0.75;
 
 const DSCR_MIN = 1.25;
 const COMMERCIAL_LTV = 0.7;
+
+/* Commercial LTV: default 70%, band 30–90% — engine aur admin view dono yahi rule use karte hain. */
+const commercialLtvFor = (pct) =>
+  Math.min(0.9, Math.max(0.3, (Number.isFinite(pct) ? pct : COMMERCIAL_LTV * 100) / 100));
 const WC_ASSESSMENT_PCT = 0.1875;
 const WC_TURNOVER_REQUIREMENT = 0.25;
 const WC_BANK_SHARE = 0.75;
@@ -241,6 +245,7 @@ module.exports = {
   RENTAL_HAIRCUT,
   DSCR_MIN,
   COMMERCIAL_LTV,
+  commercialLtvFor,
   WC_ASSESSMENT_PCT,
   WC_TURNOVER_NORM,
   CREDIT_SCORE_FLOOR,

@@ -1,10 +1,10 @@
 /* Commercial purchase — 1:1 port of eligibility/models/commercial.ts. */
 
 const {
-  COMMERCIAL_LTV,
   DSCR_MIN,
   FOIR_CAP,
   MIN_LOAN,
+  commercialLtvFor,
   creditRefusal,
   emiForPrincipal,
   holding,
@@ -28,7 +28,7 @@ const commercialEligibility = (input) => {
   const coApplicant = Math.max(0, input.coApplicantIncome || 0);
   const income = Math.max(0, input.monthlyIncome) + coApplicant;
   const existing = Math.max(0, input.existingEmi);
-  const ltv = Math.min(0.9, Math.max(0.3, (input.ltvPct !== undefined ? input.ltvPct : COMMERCIAL_LTV * 100) / 100));
+  const ltv = commercialLtvFor(input.ltvPct);
   const foirCap = FOIR_CAP;
   const caps = [];
 
