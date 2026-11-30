@@ -114,9 +114,3 @@ const shareEligibility = (input) => {
 };
 
 module.exports = { MIN_SHARE_LOAN, shareEligibility };
-
-
-
-
-
-// P = EMI × [(1+r)ⁿ − 1] / [r × (1+r)ⁿ]

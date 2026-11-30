@@ -94,7 +94,7 @@ app.use("/api/contact", require("./modules/contact/contact.routes"));
 /*
 Human verification ("I am not a robot" + chhota calculation) — public
 aur kisi bhi form se pehle chalta hai. In-memory store, koi DB collection
-nahi. Details: docs/CAPTCHA-API.md
+nahi. Routes: GET /api/captcha/new, POST /api/captcha/verify.
 */
 app.use("/api/captcha", require("./modules/captcha/captcha.routes"));
 
