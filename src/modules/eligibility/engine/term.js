@@ -35,7 +35,7 @@ const termEligibility = (input) => {
   const roi = input.roi && input.roi > 0 ? input.roi : product.roi;
 
   /* Doc §6.2: vehicle ka apna FOIR, unsecured ko credit band ka foirCap, secured ko securedFoirCap. */
-  const vehicleFoir = Math.min(0.8, Math.max(0.2, (input.foirPct !== undefined ? input.foirPct : 50) / 100));
+  const vehicleFoir = Math.min(0.8, Math.max(0.2, (input.foirPct !== undefined ? input.foirPct : 70) / 100));
   const foirCap = isVehicle
     ? vehicleFoir
     : product.unsecured
