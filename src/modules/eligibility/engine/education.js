@@ -25,7 +25,6 @@ const educationEligibility = (input) => {
   const hostel = Math.max(0, input.hostelCost);
   const other = Math.max(0, input.otherCost);
   const scholarships = Math.max(0, input.scholarships);
-  const margin = Math.max(0, input.marginMoney);
   const cost = fees + hostel + other;
 
   if (cost <= 0) {
@@ -34,7 +33,7 @@ const educationEligibility = (input) => {
       "Add the course fees for the programme, and any hostel or other eligible costs, and we will work out what can be borrowed.",
       [
         "Tuition, hostel and living costs count when they are part of the course.",
-        "Scholarships and the margin your family funds are deducted before the loan is worked out.",
+        "Scholarships are deducted before the loan is worked out.",
       ],
       "EDU_COST_MISSING",
     );
@@ -49,15 +48,14 @@ const educationEligibility = (input) => {
     );
   }
 
-  const claim = Math.max(0, cost - scholarships);
-  const value = roundTo(Math.max(0, claim - margin), 1000);
+  const value = roundTo(Math.max(0, cost - scholarships), 1000);
 
   const income = Math.max(0, input.coApplicantIncome || 0);
   const existing = Math.max(0, input.existingEmi || 0);
   const headroom = income > 0 ? Math.max(0, income * EDUCATION_FOIR_CAP - existing) : 0;
   const capacity = income > 0 ? roundTo(principalForEmi(headroom, roi, months), 1000) : 0;
 
-  const caps = [{ key: "cost", label: "Course cost less scholarships and margin", value }];
+  const caps = [{ key: "cost", label: "Course cost less scholarships", value }];
   if (income > 0) {
     caps.unshift({ key: "foir", label: "Repayment capacity", value: capacity });
   }
@@ -66,7 +64,7 @@ const educationEligibility = (input) => {
     return Object.assign(
       holding(
         "Indicative education loan",
-        `Scholarships and margin cover most of this ${money(cost)} cost, leaving less than the ${money(MIN_LOAN)} most lenders will sanction.`,
+        `Scholarships cover most of this ${money(cost)} cost, leaving less than the ${money(MIN_LOAN)} most lenders will sanction.`,
         ["A larger loan can still be arranged against a longer course or additional eligible expenses."],
         "BELOW_MIN_LOAN",
       ),
@@ -125,8 +123,8 @@ const educationEligibility = (input) => {
         }
       : null,
     message: income > 0
-      ? `A ${money(cost)} course less ${money(scholarships)} of scholarships and ${money(margin)} of margin leaves ${money(value)}; the co-applicant's income supports ${money(capacity)}, so the estimate is ${money(loan)}, repayable over ${tenureText(months)}.`
-      : `A course costing ${money(cost)} less ${money(scholarships)} of scholarships and ${money(margin)} of margin supports about ${money(loan)}, repayable over ${tenureText(months)}.`,
+      ? `A ${money(cost)} course less ${money(scholarships)} of scholarships leaves ${money(value)}; the co-applicant's income supports ${money(capacity)}, so the estimate is ${money(loan)}, repayable over ${tenureText(months)}.`
+      : `A course costing ${money(cost)} less ${money(scholarships)} of scholarships supports about ${money(loan)}, repayable over ${tenureText(months)}.`,
     suggestions: [],
     reasonCode: null,
   };

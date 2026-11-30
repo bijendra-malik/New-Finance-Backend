@@ -92,16 +92,15 @@ const termEligibility = (input) => {
     const effectiveLtv = isVehicle
       ? vehicleLtvPct / 100
       : assetLtvFor(product.asset, input.assetValue, input.assetType, input.cityCategory);
-    let secured = Math.max(0, input.assetValue * effectiveLtv - Math.max(0, input.existingLoanOnAsset || 0));
-    let assetLabel = `${product.asset.label.replace("Annual ", "")} × ${Math.round(effectiveLtv * 100)}%`;
-    if (product.asset.field === "vehiclePrice") {
-      const afterDownPayment = Math.max(0, input.assetValue - Math.max(0, input.downPayment || 0));
-      if (afterDownPayment < secured) {
-        secured = afterDownPayment;
-        assetLabel = "On-road price less down payment";
-      }
-    }
-    caps.push({ key: "asset", label: assetLabel, value: roundTo(secured, 1000) });
+    const secured = Math.max(
+      0,
+      input.assetValue * effectiveLtv - Math.max(0, input.existingLoanOnAsset || 0),
+    );
+    caps.push({
+      key: "asset",
+      label: `${product.asset.label.replace("Annual ", "")} × ${Math.round(effectiveLtv * 100)}%`,
+      value: roundTo(secured, 1000),
+    });
   }
 
   const loan = Math.min(...caps.map((cap) => cap.value));
