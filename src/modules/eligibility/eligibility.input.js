@@ -11,7 +11,7 @@ Yahan wahi validation hai jo page ke handleSubmit() me hai, wahi defaults
 ==========================================
 */
 
-const { PRODUCTS } = require("./engine/core");
+const { PRODUCTS, WC_ASSESSMENT_PCT } = require("./engine/core");
 const { LRD_LTV_MIN, LRD_LTV_MAX } = require("./engine/lrd");
 
 const MOBILE_REGEX = /^[6-9]\d{9}$/;
@@ -76,10 +76,10 @@ const FORM_DEFAULTS = {
   lapCity: "Metropolitan",
   lapUsage: "Self-occupied",
   vehicleLtv: 90,
-  vehicleFoir: 50,
+  vehicleFoir: 70,
   commercialLtv: 70,
   projectDscr: 1.25,
-  wcAssessment: 18.75,
+  wcAssessment: WC_ASSESSMENT_PCT * 100,
   lrdDeduction: 10,
   lrdCoverage: 70,
   odMode: "turnover",
@@ -257,8 +257,8 @@ const normalizeInput = (body = {}, productKey) => {
     annualIncome: usesYearlyIncome ? annualIncomeInput || monthlyIncome * 12 : 0,
     existingEmi: num(body.existingEmi ?? body.emi),
     tenureMonths: num(body.tenureMonths),
-    /* Doc §3 / §6.2: vehicle ka default FOIR 50% — field na bheje to bhi wahi. */
-    vehicleFoir: num(body.vehicleFoir ?? body.foirPct) || FORM_DEFAULTS.vehicleFoir,
+    /* Vehicle FOIR defaults to 70%; accept the response field name for older clients too. */
+    vehicleFoir: num(body.vehicleFoir ?? body.foirPercent ?? body.foirPct) || FORM_DEFAULTS.vehicleFoir,
     roi: num(body.roi),
     lenderLimit: num(body.lenderLimit),
     existingLimit: num(body.existingLimit),
@@ -376,6 +376,21 @@ const normalizeInput = (body = {}, productKey) => {
 
   if (family === "turnover") {
     if (inputs.turnover <= 0) errors.turnover = "Enter your projected annual turnover";
+    if (!["turnover", "workingCapital", "drawingPower"].includes(inputs.wcMethod)) {
+      errors.wcMethod = "Select a valid working capital assessment method";
+    }
+    if (["workingCapital", "drawingPower"].includes(inputs.wcMethod)) {
+      if (inputs.wcCurrentAssets <= 0) {
+        errors.wcCurrentAssets = "Enter current assets for the balance-sheet method";
+      }
+      if (
+        body.wcCurrentLiabilities === undefined ||
+        body.wcCurrentLiabilities === null ||
+        text(body.wcCurrentLiabilities) === ""
+      ) {
+        errors.wcCurrentLiabilities = "Enter current liabilities for the balance-sheet method";
+      }
+    }
     const assessment = text(body.wcAssessment);
     if (assessment && (inputs.wcAssessment <= 0 || inputs.wcAssessment > 100)) {
       errors.wcAssessment = "Assessment must be between 1% and 100% of turnover";
