@@ -294,6 +294,27 @@ describe("eligibility input validation", () => {
     expect(() => normalizeInput(personalBody({ monthlyIncome: "80000abc" }))).toThrow("Enter your monthly income");
   });
 
+  it("validates the working-capital method and its balance-sheet inputs", () => {
+    let methodError;
+    try {
+      normalizeInput(personalBody({ product: "workingCapital", wcMethod: "unknown" }));
+    } catch (error) {
+      methodError = error;
+    }
+    expect(methodError.errors.wcMethod).toBe("Select a valid working capital assessment method");
+
+    let balanceSheetError;
+    try {
+      normalizeInput(personalBody({ product: "workingCapital", wcMethod: "workingCapital", turnover: 20000000 }));
+    } catch (error) {
+      balanceSheetError = error;
+    }
+    expect(balanceSheetError.errors).toMatchObject({
+      wcCurrentAssets: "Enter current assets for the balance-sheet method",
+      wcCurrentLiabilities: "Enter current liabilities for the balance-sheet method",
+    });
+  });
+
   it("requires the asset value for a home loan", () => {
     expect(() => normalizeInput(personalBody({ product: "home", propertyValue: "" }))).toThrow(
       "Enter the property current market value",
@@ -363,8 +384,6 @@ describe("family engines", () => {
         product: "workingCapital",
         dob: "1985-01-15",
         turnover: 20000000,
-        wcAssessment: 18.75,
-        wcMargin: 0,
         creditScore: 780,
       }),
     );
@@ -373,6 +392,56 @@ describe("family engines", () => {
     expect(outcome.headline).toBe(3750000);
     expect(outcome.monthlyLabel).toBe("Interest at full draw");
     expect(outcome.monthly).toBe(39063);
+  });
+
+  it("uses the same 18.75% assessment default in normalization and the engine", () => {
+    const { input, outcome } = run(
+      personalBody({
+        product: "workingCapital",
+        turnover: 20000000,
+        wcAssessment: undefined,
+        creditScore: 780,
+      }),
+    );
+
+    expect(input.inputs.wcAssessment).toBe(18.75);
+    expect(outcome.headline).toBe(3750000);
+    expect(
+      rateCard().find((product) => product.key === "workingCapital").formula,
+    ).toContain("18.75% default");
+  });
+
+  it("uses only the turnover cap when the turnover method is selected", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "workingCapital",
+        turnover: 20000000,
+        wcMethod: "turnover",
+        wcCurrentAssets: 1000000,
+        wcCurrentLiabilities: 0,
+        creditScore: 780,
+      }),
+    );
+
+    expect(outcome.headline).toBe(3750000);
+    expect(outcome.binding).toBe("18.75% of turnover");
+  });
+
+  it("applies the balance-sheet cap when that method is selected", () => {
+    const { outcome } = run(
+      personalBody({
+        product: "workingCapital",
+        turnover: 20000000,
+        wcMethod: "workingCapital",
+        wcCurrentAssets: 1000000,
+        wcCurrentLiabilities: 0,
+        wcMarginPct: 25,
+        creditScore: 780,
+      }),
+    );
+
+    expect(outcome.headline).toBe(750000);
+    expect(outcome.binding).toBe("Current assets − current liabilities, less 25% margin");
   });
 });
 
@@ -421,7 +490,7 @@ describe("specification worked examples (§17)", () => {
     expect(outcome.binding).toBe("On-road price less down payment");
   });
 
-  it("keeps the vehicle FOIR at its 50% default when the field is not sent", () => {
+  it("uses a 70% vehicle FOIR by default and accepts foirPercent overrides", () => {
     const withDefault = run(
       personalBody({
         product: "vehicleLoan",
@@ -446,9 +515,24 @@ describe("specification worked examples (§17)", () => {
       }),
     );
 
-    expect(withDefault.input.inputs.vehicleFoir).toBe(50);
+    expect(withDefault.input.inputs.vehicleFoir).toBe(70);
     expect(withDefault.outcome.headline).toBe(explicit.outcome.headline);
     expect(withDefault.outcome.headline).toBe(1000000);
+
+    const withAlias = run(
+      personalBody({
+        product: "vehicleLoan",
+        creditScore: 700,
+        monthlyIncome: 60000,
+        existingEmi: 5000,
+        tenureMonths: 60,
+        vehiclePrice: 1200000,
+        vehicleDownPayment: 200000,
+        foirPercent: 65,
+      }),
+    );
+    expect(withAlias.input.inputs.vehicleFoir).toBe(65);
+    expect(withAlias.outcome.credit.foirCap).toBe(0.65);
   });
 
   it("honours a vehicle ROI override above zero", () => {
