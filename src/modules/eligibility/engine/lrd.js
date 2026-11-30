@@ -140,7 +140,7 @@ const formulaFor = (family) => {
     case "commercial":
       return "Loan = min(repayment capacity at the assumed FOIR, property value × LTV, DSCR limit on the rent)";
     case "turnover":
-      return `Turnover method: requirement = turnover × ${Math.round(WC_ASSESSMENT_PCT * 10000) / 100}%, less margin · Drawing power = current assets − current liabilities − margin · Limit = min(turnover norm, drawing power)`;
+      return `Turnover method: limit = turnover × selected assessment % (${Math.round(WC_ASSESSMENT_PCT * 10000) / 100}% default) · Balance-sheet method: limit = min(turnover norm, current assets − current liabilities after margin) · Existing limits and lender limit reduce the available limit`;
     case "wc":
       return "Turnover method: requirement = turnover × 25%, bank finance = requirement × 75% (18.75% of turnover) · Drawing power = eligible stock + eligible receivables − margin − deductions · Limit = min(turnover norm, drawing power, MPBF)";
     case "lrd":
