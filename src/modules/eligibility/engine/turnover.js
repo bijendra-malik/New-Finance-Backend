@@ -42,7 +42,7 @@ const turnoverEligibility = (input) => {
 
   const currentAssets = Math.max(0, input.currentAssets || 0);
   const currentLiabilities = Math.max(0, input.currentLiabilities || 0);
-  const hasBalanceSheet = currentAssets > 0 || currentLiabilities > 0;
+  const hasBalanceSheet = balanceSheetMode && (currentAssets > 0 || currentLiabilities > 0);
   const gap = Math.max(0, currentAssets - currentLiabilities);
   const turnoverLimit = roundTo(turnover * (pct / 100), 1000);
   const financed = roundTo(gap * (1 - marginPct / 100), 1000);
