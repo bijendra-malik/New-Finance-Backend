@@ -25,9 +25,9 @@ const DEBTOR_MARGIN = 0.3;
 const RENTAL_HAIRCUT = 0.75;
 
 const DSCR_MIN = 1.25;
-const COMMERCIAL_LTV = 0.7;
+const COMMERCIAL_LTV = 0.9;
 
-/* Commercial LTV: default 70%, band 30–90% — engine aur admin view dono yahi rule use karte hain. */
+/* Commercial LTV: default 90% (max), band 30–90% — engine aur admin view dono yahi rule use karte hain. */
 const commercialLtvFor = (pct) =>
   Math.min(0.9, Math.max(0.3, (Number.isFinite(pct) ? pct : COMMERCIAL_LTV * 100) / 100));
 const WC_ASSESSMENT_PCT = 0.1875;

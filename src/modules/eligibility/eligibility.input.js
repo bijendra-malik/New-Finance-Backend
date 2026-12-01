@@ -77,7 +77,7 @@ const FORM_DEFAULTS = {
   lapUsage: "Self-occupied",
   vehicleLtv: 90,
   vehicleFoir: 70,
-  commercialLtv: 70,
+  commercialLtv: 90,
   projectDscr: 1.25,
   wcAssessment: WC_ASSESSMENT_PCT * 100,
   lrdDeduction: 10,
