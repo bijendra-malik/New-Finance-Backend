@@ -26,7 +26,6 @@ const workingCapitalEligibility = (input) => {
   const workingCapitalGap = currentAssets - otherCurrentLiabilities;
 
   const existingLimit = roundTo(Math.max(0, input.existingLimit || 0), 1000);
-  const mode = input.mode === "drawingPower" ? "drawingPower" : "turnover";
   const turnoverLimit = roundTo(turnover * WC_TURNOVER_NORM, 1000);
   /* Site: stock ka 75% + debtors ka 70%, koi separate margin deduction nahi. */
   const drawingPower = roundTo(
@@ -48,15 +47,6 @@ const workingCapitalEligibility = (input) => {
   }
 
   const withinTurnoverMethod = turnover <= TURNOVER_METHOD_CAP;
-
-  if (mode === "drawingPower" && !hasBalanceSheet) {
-    return holding(
-      "Indicative OD / CC limit",
-      "The drawing-power method needs the stock and receivables the bank can charge.",
-      ["Add your stock and payments due from customers, or switch back to the turnover method."],
-      "BALANCE_SHEET_MISSING",
-    );
-  }
 
   const caps = [{ key: "turnover", label: "Turnover method", value: turnoverLimit }];
   if (hasBalanceSheet) {

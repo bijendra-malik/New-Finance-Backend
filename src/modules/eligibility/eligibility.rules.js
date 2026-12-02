@@ -19,11 +19,8 @@ const { legacyCodeFor } = require("./eligibility.input");
 
 const REASON_LABELS = {
   CREDIT_SCORE_MISSING: "Credit score required",
-  CREDIT_SCORE_LOW: `Credit score below ${CREDIT_SCORE_FLOOR}`,
   INCOME_MISSING: "Income not enough or not declared",
   NO_EMI_HEADROOM: "Not enough EMI headroom",
-  AGE_TENURE_OVER: "No repayment tenure left before maturity age",
-  TENURE_TOO_SHORT: "Less than a year of tenure left",
   BELOW_MIN_LOAN: "Limit below this product's minimum loan",
   GOLD_DETAILS_MISSING: "Gold weight or rate missing",
   EDU_COST_MISSING: "Course cost missing",
@@ -33,7 +30,6 @@ const REASON_LABELS = {
   CONTRIBUTION_COVERS_COST: "Promoter contribution covers the whole project",
   PROPERTY_DETAILS_MISSING: "Property value missing",
   TURNOVER_MISSING: "Projected turnover missing",
-  BALANCE_SHEET_MISSING: "Current assets and liabilities missing",
   LEASE_DETAILS_MISSING: "Rent, lease or property value missing",
   SHARE_VALUE_MISSING: "Share value missing",
   NOT_ELIGIBLE: "Not eligible on the given figures",

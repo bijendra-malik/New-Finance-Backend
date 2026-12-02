@@ -68,7 +68,7 @@ const eligibilityCheckSchema = new mongoose.Schema(
     eligible: { type: Boolean, default: false },
     /* Not-eligible hone par short reason label; eligible par null. */
     reason: { type: String, default: null, trim: true, maxlength: 300 },
-    /* Machine-readable point: CREDIT_SCORE_LOW, NO_EMI_HEADROOM, ... */
+    /* Machine-readable point: CREDIT_SCORE_MISSING, NO_EMI_HEADROOM, ... */
     reasonCode: { type: String, default: null, trim: true, maxlength: 60 },
     /* Poora user-facing message (reason se lamba ho sakta hai). */
     message: { type: String, default: "", trim: true, maxlength: 1200 },

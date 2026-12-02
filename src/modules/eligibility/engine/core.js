@@ -7,13 +7,12 @@ LTV slabs, messages aur rounding bilkul wahi hain — sirf TypeScript types
 hataye gaye hain.
 
 Ek hi extra field hai: `reasonCode`. UI ko iski zaroorat nahi, par API se
-pata chalta hai ki applicant kis rule par ruka (CREDIT_SCORE_LOW,
+pata chalta hai ki applicant kis rule par ruka (CREDIT_SCORE_MISSING,
 NO_EMI_HEADROOM, BELOW_MIN_LOAN...).
 ==========================================
 */
 
 const FOIR_CAP = 0.7;
-const EDUCATION_FOIR_CAP = FOIR_CAP;
 /* Education loan: course cost less scholarships ka 90% hi finance hota hai. */
 const EDUCATION_MARGIN = 0.9;
 const VEHICLE_LTV = 0.9;
@@ -205,7 +204,7 @@ const creditPolicyFor = (score) => {
         : score >= CREDIT_SCORE_FLOOR
           ? "650 to 699, fair"
           : `under ${CREDIT_SCORE_FLOOR}`;
-  return { band, foirCap: FOIR_CAP, securedFoirCap: FOIR_CAP, eligible: true };
+  return { band, foirCap: FOIR_CAP, securedFoirCap: FOIR_CAP };
 };
 
 const creditRefusal = (score, headlineLabel) => {
@@ -220,7 +219,6 @@ const creditRefusal = (score, headlineLabel) => {
 
 module.exports = {
   FOIR_CAP,
-  EDUCATION_FOIR_CAP,
   EDUCATION_MARGIN,
   VEHICLE_LTV,
   MIN_HEADROOM,

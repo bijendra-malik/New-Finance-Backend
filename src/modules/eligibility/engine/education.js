@@ -1,8 +1,8 @@
 /* Education loans — 1:1 port of eligibility/models/education.ts. */
 
 const {
-  EDUCATION_FOIR_CAP,
   EDUCATION_MARGIN,
+  FOIR_CAP,
   MIN_LOAN,
   creditRefusal,
   emiForPrincipal,
@@ -54,7 +54,7 @@ const educationEligibility = (input) => {
 
   const income = Math.max(0, input.coApplicantIncome || 0);
   const existing = Math.max(0, input.existingEmi || 0);
-  const headroom = income > 0 ? Math.max(0, income * EDUCATION_FOIR_CAP - existing) : 0;
+  const headroom = income > 0 ? Math.max(0, income * FOIR_CAP - existing) : 0;
   const capacity = income > 0 ? roundTo(principalForEmi(headroom, roi, months), 1000) : 0;
 
   const caps = [{ key: "cost", label: "Loan supported by the course cost", value }];
@@ -119,7 +119,7 @@ const educationEligibility = (input) => {
     foir: income > 0
       ? {
           used: (existing + emi) / income,
-          headroom: Math.max(0, income * EDUCATION_FOIR_CAP - existing - emi),
+          headroom: Math.max(0, income * FOIR_CAP - existing - emi),
           income,
           existing,
         }

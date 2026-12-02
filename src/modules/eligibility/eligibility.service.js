@@ -57,7 +57,7 @@ const propertyView = (item) => {
   const marketValue = Number(inputs.propertyValue) || 0;
   const usage = text(inputs.lapUsage) || "Self-occupied";
   const monthlyRent = Number(inputs.lapRent) || 0;
-  const rentCounted = usage === "Rented out" ? Math.round(monthlyRent * RENTAL_HAIRCUT) : 0;
+  const rentCounted = usage === "Rented Out" ? Math.round(monthlyRent * RENTAL_HAIRCUT) : 0;
   const ltv =
     marketValue > 0
       ? assetLtvFor(LAP_PRODUCT.asset, marketValue, text(inputs.lapAssetType), text(inputs.lapCity))
@@ -194,10 +194,12 @@ const createEligibilityCheck = async (body = {}, productKey) => {
     return { check: toCheckView(duplicate), duplicate: true };
   }
 
-  const foirCap = outcome.credit
-    ? outcome.credit.foirCap
-    : outcome.foir && input.product.family !== "lrd"
-      ? FOIR_CAP
+  /* LRD ka foir block rent coverage hai, income FOIR nahi — usse chhod dete hain. */
+  const foirCap =
+    outcome.foir && input.product.family !== "lrd"
+      ? outcome.credit
+        ? outcome.credit.foirCap
+        : FOIR_CAP
       : null;
   const monthlyCap = outcome.foir ? Math.round(outcome.foir.income * (foirCap || FOIR_CAP)) : 0;
 
