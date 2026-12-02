@@ -48,7 +48,7 @@ const HOME_PRODUCT = PRODUCTS.find((product) => product.key === "home");
 LAP ka property block — admin drawer me "Property" section isi se banta hai.
 Values saved inputs snapshot se aati hain, isliye purane checks par bhi
 retroactively dikhti hain. Rent sirf tab count hota hai jab usage
-"Rented out" ho, aur 75% haircut ke saath (engine ka RENTAL_HAIRCUT).
+"Rented Out" ho, aur 75% haircut ke saath (engine ka RENTAL_HAIRCUT).
 */
 const propertyView = (item) => {
   /* productKey purane records me khaali ho sakta hai — legacy code se bhi pehchano. */
@@ -74,6 +74,8 @@ const propertyView = (item) => {
     rentCounted,
     existingLoan: Number(inputs.lapExistingLoan) || 0,
     ltvPercent: ltv > 0 ? Math.round(ltv * 1000) / 10 : null,
+    coApplicantIncome: Number(inputs.coApplicantIncome) || 0,
+    coApplicantEmi: Number(inputs.coApplicantEmi) || 0,
   };
 };
 
