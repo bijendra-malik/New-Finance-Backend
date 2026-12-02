@@ -65,18 +65,10 @@ const lrdEligibility = (input) => {
   const discountedRent = presentValueOfAnnuity(supportedEmi, roi, leaseMonths);
   const rentalLimit = roundTo(discountedRent, 1000);
   const propertyLimit = roundTo(propertyValue * ltv, 1000);
-  const lenderLimit = roundTo(Math.max(0, input.lenderLimit || 0), 1000);
   const caps = [
-    {
-      key: "lease",
-      label: `Rent after ${Math.round(deduction * 100)}% deduction at ${Math.round(coverage * 100)}% coverage`,
-      value: rentalLimit,
-    },
-    { key: "asset", label: `${Math.round(ltv * 100)}% of the property value`, value: propertyLimit },
+    { key: "lease", label: "Loan supported by the rent", value: rentalLimit },
+    { key: "asset", label: "Loan supported by the property", value: propertyLimit },
   ];
-  if (lenderLimit > 0) {
-    caps.push({ key: "lender", label: "Lender's maximum limit", value: lenderLimit });
-  }
 
   const value = Math.min(...caps.map((cap) => cap.value));
   const binding = caps.reduce((lowest, cap) => (cap.value < lowest.value ? cap : lowest)).label;
@@ -90,7 +82,6 @@ const lrdEligibility = (input) => {
     discountedRent,
     rentalLimit,
     propertyLimit,
-    lenderLimit,
     netRent,
     supportedEmi,
     interest: Math.max(0, Math.round(emi * months - value)),

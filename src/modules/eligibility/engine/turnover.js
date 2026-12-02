@@ -25,7 +25,6 @@ const turnoverEligibility = (input) => {
     100,
     Math.max(0, input.marginPct !== undefined ? input.marginPct : WC_MARGIN_PCT),
   );
-  const lenderLimit = roundTo(Math.max(0, input.lenderLimit || 0), 1000);
   const existingLimit = roundTo(Math.max(0, input.existingLimit || 0), 1000);
 
   if (turnover <= 0) {
@@ -56,18 +55,13 @@ const turnoverEligibility = (input) => {
     );
   }
 
-  const caps = [
-    { key: "turnover", label: `${Math.round(pct * 100) / 100}% of turnover`, value: turnoverLimit },
-  ];
+  const caps = [{ key: "turnover", label: "Turnover-based limit", value: turnoverLimit }];
   if (hasBalanceSheet) {
     caps.push({
       key: "workingCapital",
-      label: `Current assets − current liabilities, less ${Math.round(marginPct)}% margin`,
+      label: "Working-capital gap after your margin",
       value: financed,
     });
-  }
-  if (lenderLimit > 0) {
-    caps.push({ key: "lender", label: "Lender's maximum limit", value: lenderLimit });
   }
 
   const grossLimit = Math.min(...caps.map((cap) => cap.value));
@@ -99,9 +93,13 @@ const turnoverEligibility = (input) => {
     caps,
     binding,
     foir: null,
-    message: hasBalanceSheet
-      ? `Current assets of ${money(currentAssets)} less ${money(currentLiabilities)} of current liabilities leave a ${money(gap)} gap; after a ${Math.round(marginPct)}% margin that is ${money(financed)}, against a turnover-based limit of ${money(turnoverLimit)}, so the limit is ${money(value)}${existingLimit > 0 ? ` after netting the ${money(existingLimit)} already running` : ""}.`
-      : `A ${money(turnover)} turnover at ${Math.round(pct * 100) / 100}% supports ${money(value)} of working capital${existingLimit > 0 ? ` after netting the ${money(existingLimit)} already running` : ""}.`,
+    message:
+      (hasBalanceSheet
+        ? "The turnover norm and the working-capital gap after your margin are compared, and the lower one sets the limit."
+        : "The turnover norm sets the limit.") +
+      (existingLimit > 0
+        ? ` After ${money(existingLimit)} of existing working-capital limits, ${money(value)} remains available.`
+        : ""),
     suggestions: [],
     reasonCode: null,
   };

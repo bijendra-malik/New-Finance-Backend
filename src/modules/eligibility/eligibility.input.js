@@ -80,12 +80,14 @@ const FORM_DEFAULTS = {
   commercialLtv: 90,
   projectDscr: 1.25,
   wcAssessment: WC_ASSESSMENT_PCT * 100,
+  /* Site LRD form LTV/deduction/coverage nahi bhejta — engine ke defaults hi chalti hain. */
+  lrdLtv: 70,
   lrdDeduction: 10,
   lrdCoverage: 70,
   odMode: "turnover",
   wcMethod: "turnover",
   wcMarginPct: 25,
-  shareLtv: 50,
+  shareLtv: 60,
   goldCarat: 22,
 };
 
@@ -227,6 +229,8 @@ const normalizeInput = (body = {}, productKey) => {
 
   const lapPropertyType = text(body.lapPropertyType) || FORM_DEFAULTS.lapPropertyType;
   const lapPropertyOther = text(body.lapPropertyOther);
+  /* Site ki usage values: "Self-occupied" / "Rented Out" (capital O) — case-insensitive. */
+  const lapUsage = normalizeLabel(body.lapUsage) === "rented out" ? "Rented Out" : "Self-occupied";
 
   /*
   Business loan: saal ki income (yearly income) hi bhejni chahiye. Yearly mile
@@ -256,8 +260,10 @@ const normalizeInput = (body = {}, productKey) => {
     monthlyIncome,
     annualIncome: usesYearlyIncome ? annualIncomeInput || monthlyIncome * 12 : 0,
     existingEmi: num(body.existingEmi ?? body.emi),
+    coApplicantIncome: num(body.coApplicantIncome),
+    coApplicantEmi: num(body.coApplicantEmi),
     tenureMonths: num(body.tenureMonths),
-    /* Vehicle FOIR defaults to 70%; accept the response field name for older clients too. */
+    /* Purane clients ke liye rakha hai; live engine in fields ko use nahi karta. */
     vehicleFoir: num(body.vehicleFoir ?? body.foirPercent ?? body.foirPct) || FORM_DEFAULTS.vehicleFoir,
     roi: num(body.roi),
     lenderLimit: num(body.lenderLimit),
@@ -272,13 +278,13 @@ const normalizeInput = (body = {}, productKey) => {
     lapAssetType:
       lapPropertyType === "Other" ? lapPropertyOther || "Other" : lapPropertyType,
     lapCity: lapCityName(body.lapCity),
-    lapUsage: text(body.lapUsage) || FORM_DEFAULTS.lapUsage,
+    lapUsage,
     lapRent: num(body.lapRent),
     lapExistingLoan: num(body.lapExistingLoan),
     lrdRent: num(body.lrdRent),
     lrdLeaseYears: num(body.lrdLeaseYears),
     lrdPropertyValue: num(body.lrdPropertyValue),
-    lrdLtv: num(body.lrdLtv),
+    lrdLtv: withDefault(body, "lrdLtv"),
     lrdDeduction: withDefault(body, "lrdDeduction"),
     lrdCoverage: withDefault(body, "lrdCoverage"),
     vehicleLtv: withDefault(body, "vehicleLtv"),
@@ -298,9 +304,11 @@ const normalizeInput = (body = {}, productKey) => {
     wcMargin: num(body.wcMargin),
     wcCurrentAssets: num(body.wcCurrentAssets),
     wcCurrentLiabilities: num(body.wcCurrentLiabilities),
+    wcExistingLimit: num(body.wcExistingLimit),
     wcMethod: text(body.wcMethod) || FORM_DEFAULTS.wcMethod,
     odMode: text(body.odMode) || FORM_DEFAULTS.odMode,
     odMargin: num(body.odMargin),
+    odExistingLimit: num(body.odExistingLimit),
     goldGrams: num(body.goldGrams),
     goldCarat: num(body.goldCarat) || FORM_DEFAULTS.goldCarat,
     goldRate: num(body.goldRate),
@@ -308,6 +316,7 @@ const normalizeInput = (body = {}, productKey) => {
     debtors: num(body.debtors),
     otherCurrentLiabilities: num(body.otherCurrentLiabilities),
     shareValue: num(body.shareValue),
+    shareExposure: num(body.shareExposure),
   };
 
   const fullName = text(body.fullName ?? body.name);
@@ -338,7 +347,7 @@ const normalizeInput = (body = {}, productKey) => {
     if (product.key === "lap" && lapPropertyType === "Other" && !lapPropertyOther) {
       errors.lapPropertyOther = "Name the property type";
     }
-    if (product.key === "lap" && inputs.lapUsage === "Rented out" && inputs.lapRent <= 0) {
+    if (product.key === "lap" && inputs.lapUsage === "Rented Out" && inputs.lapRent <= 0) {
       errors.lapRent = "Enter the monthly rent received";
     }
   }
@@ -347,8 +356,8 @@ const normalizeInput = (body = {}, productKey) => {
     if (inputs.lrdRent <= 0) errors.lrdRent = "Enter the monthly rent your tenant pays";
     if (inputs.lrdLeaseYears <= 0) errors.lrdLeaseYears = "Enter the lease left to run in years";
     if (inputs.lrdPropertyValue <= 0) errors.lrdPropertyValue = "Enter the property's market value";
-    if (inputs.lrdLtv <= 0) errors.lrdLtv = "Enter the assumed LTV";
-    else if (inputs.lrdLtv < LRD_LTV_MIN * 100 || inputs.lrdLtv > LRD_LTV_MAX * 100) {
+    if (!inputs.lrdLtv) inputs.lrdLtv = FORM_DEFAULTS.lrdLtv;
+    if (inputs.lrdLtv < LRD_LTV_MIN * 100 || inputs.lrdLtv > LRD_LTV_MAX * 100) {
       errors.lrdLtv = `Lenders fund ${LRD_LTV_MIN * 100}% to ${LRD_LTV_MAX * 100}% of the discounted rent`;
     }
   }

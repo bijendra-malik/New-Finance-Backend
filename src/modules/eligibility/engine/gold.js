@@ -36,7 +36,7 @@ const goldEligibility = (input) => {
   const ltv = goldLtvFor(value);
   const ltvCap = roundTo(value * ltv, 1000);
 
-  const caps = [{ key: "gold", label: `Gold value × ${Math.round(ltv * 100)}%`, value: ltvCap }];
+  const caps = [{ key: "gold", label: "Loan supported by the gold", value: ltvCap }];
 
   if (income > 0) {
     const headroom = Math.max(0, income * FOIR_CAP - existing);

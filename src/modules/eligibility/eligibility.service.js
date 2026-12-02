@@ -145,9 +145,11 @@ const toCheckView = (doc) => {
     maxLoanAmount: item.maxLoanAmount !== undefined && item.maxLoanAmount !== null ? item.maxLoanAmount : null,
     emi: item.emi !== undefined && item.emi !== null ? item.emi : null,
     headline: item.headline || 0,
-    headlineLabel: outcome.headlineLabel || "",
-    monthly: outcome.monthly || 0,
-    monthlyLabel: outcome.monthlyLabel || "",
+    headlineLabel: outcome.headlineLabel || item.headlineLabel || "",
+    monthly: outcome.monthly || item.monthly || 0,
+    monthlyLabel: outcome.monthlyLabel || item.monthlyLabel || "",
+    /** Family-specific engine blocks — saved snapshot se. */
+    productData: item.productData || {},
     binding: item.binding || null,
     caps,
 
@@ -227,6 +229,9 @@ const createEligibilityCheck = async (body = {}, productKey) => {
     maxLoanAmount: eligible ? outcome.headline : null,
     emi: eligible ? outcome.monthly : null,
     headline: outcome.headline || 0,
+    headlineLabel: outcome.headlineLabel || "",
+    monthly: outcome.monthly || 0,
+    monthlyLabel: outcome.monthlyLabel || "",
 
     eligible,
     reason: eligible ? null : reasonLabel,
@@ -237,6 +242,14 @@ const createEligibilityCheck = async (body = {}, productKey) => {
 
     inputs: input.inputs,
     outcome,
+    productData: {
+      credit: outcome.credit || null,
+      foir: outcome.foir || null,
+      gold: outcome.gold || null,
+      share: outcome.share || null,
+      workCapital: outcome.workCapital || null,
+      lease: outcome.lease || null,
+    },
     inputHash,
 
     source: text(body.source) || "website-eligibility-calculator",
@@ -325,7 +338,11 @@ const getEligibilityCheck = async (id) => {
   const doc = await EligibilityCheck.findById(id).lean();
   if (!doc) throw notFound();
 
-  return toCheckView(doc);
+  /* Admin drawer ko poora audit snapshot bhi milta hai — list halka rehta hai. */
+  return Object.assign(toCheckView(doc), {
+    inputs: doc.inputs || {},
+    outcome: doc.outcome || {},
+  });
 };
 
 /* Permanent delete — route already super-admin only hai, isliye kuch return nahi karta. */

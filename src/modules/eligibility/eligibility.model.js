@@ -60,6 +60,10 @@ const eligibilityCheckSchema = new mongoose.Schema(
     maxLoanAmount: { type: Number, default: null },
     emi: { type: Number, default: null },
     headline: { type: Number, default: 0, min: 0 },
+    /* Result labels/list ke liye — outcome snapshot ke saath top-level bhi. */
+    headlineLabel: { type: String, default: "", trim: true, maxlength: 120 },
+    monthly: { type: Number, default: 0, min: 0 },
+    monthlyLabel: { type: String, default: "", trim: true, maxlength: 60 },
 
     eligible: { type: Boolean, default: false },
     /* Not-eligible hone par short reason label; eligible par null. */
@@ -81,6 +85,8 @@ const eligibilityCheckSchema = new mongoose.Schema(
     /* Audit snapshot: normalized form inputs aur poora engine outcome. */
     inputs: { type: mongoose.Schema.Types.Mixed, default: {} },
     outcome: { type: mongoose.Schema.Types.Mixed, default: {} },
+    /* Family-specific blocks (foir, gold, share, workCapital, lease, credit). */
+    productData: { type: mongoose.Schema.Types.Mixed, default: {} },
 
     /* Same submission dobara aaye to naya row na bane. */
     inputHash: { type: String, default: "", trim: true, index: true },

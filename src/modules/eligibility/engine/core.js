@@ -14,6 +14,8 @@ NO_EMI_HEADROOM, BELOW_MIN_LOAN...).
 
 const FOIR_CAP = 0.7;
 const EDUCATION_FOIR_CAP = FOIR_CAP;
+/* Education loan: course cost less scholarships ka 90% hi finance hota hai. */
+const EDUCATION_MARGIN = 0.9;
 const VEHICLE_LTV = 0.9;
 const MIN_HEADROOM = 500;
 const MIN_LOAN = 50000;
@@ -46,12 +48,12 @@ const PRODUCTS = [
   { key: "personal", label: "Personal Loan", family: "term", roi: 12, maxTenureMonths: 60, unsecured: true },
   { key: "business", label: "Business Loan", family: "term", roi: 14, maxTenureMonths: 60, unsecured: true },
   {
-    key: "home", label: "Home Loan", family: "term", roi: 8, maxTenureMonths: 360, maturityAge: 70,
+    key: "home", label: "Home Loan", family: "term", roi: 8, maxTenureMonths: 360,
     asset: {
       field: "propertyValue",
       label: "Property Current Market Value",
-      hint: "Up to 80% of the property market value",
-      ltv: 0.8,
+      hint: "Up to 90% of the property market value",
+      ltv: 0.9,
     },
   },
   {
@@ -67,7 +69,7 @@ const PRODUCTS = [
     },
   },
   {
-    key: "vehicleLoan", label: "Vehicle Loan", family: "term", roi: 8, maxTenureMonths: 60,
+    key: "vehicleLoan", label: "Vehicle Loan", family: "term", roi: 8.5, maxTenureMonths: 60,
     asset: { field: "vehiclePrice", label: "On-Road Vehicle Price", hint: "Up to 90% of the on-road price", ltv: 0.9 },
   },
   { key: "educationLoan", label: "Education Loan", family: "education", roi: 6, maxTenureMonths: 120, unsecured: true },
@@ -149,21 +151,13 @@ const goldLtvFor = (value) => {
   return slab ? slab.ltv : 0.75;
 };
 
-/* ── Age / tenure ────────────────────────────────────────────────────────── */
+/* ── Tenure ──────────────────────────────────────────────────────────────── */
 
-const retirementAgeFor = (occupation) => (occupation === "Salaried" ? 60 : 65);
-
-const maturityAgeFor = (product, occupation) =>
-  product.maturityAge !== undefined ? product.maturityAge : retirementAgeFor(occupation);
-
-const monthsToMaturity = (age, product, occupation) =>
-  Math.max(0, (maturityAgeFor(product, occupation) - age) * 12);
-
-/* Form ka tenure: gold hamesha 12, baaki product max aur maturity ka min. */
-const maxTenureFor = (product, age, occupation) => {
-  if (product.family === "gold") return 12;
-  return Math.max(12, Math.min(product.maxTenureMonths, monthsToMaturity(age, product, occupation) || 12));
-};
+/*
+Live calculator age par koi tenure cap nahi lagata — gold hamesha 12 mahine,
+baaki products apne max tenure tak. (Purana maturity-age cap hata diya gaya hai.)
+*/
+const maxTenureFor = (product) => (product.family === "gold" ? 12 : product.maxTenureMonths);
 
 const tenureText = (months) => {
   const years = Math.floor(months / 12);
@@ -196,45 +190,38 @@ const holding = (headlineLabel, message, suggestions, reasonCode) => ({
 
 const CREDIT_SCORE_FLOOR = 650;
 
+/*
+Live calculator har score band par 70% FOIR lagata hai (band sirf label ke
+liye hai) aur low score par calculation refuse nahi karta — score sirf
+required hai. Wahi yahan mirror kiya gaya hai.
+*/
 const creditPolicyFor = (score) => {
   if (!Number.isFinite(score) || score <= 0) return null;
-  /*
-  Doc §4: unsecured (personal / business) 65% / 55% / 45% aur secured
-  (home / LAP) 70% / 65% / 60% — score band ke hisaab se.
-  */
-  if (score >= 750) return { band: "750 and above, excellent", foirCap: 0.65, securedFoirCap: 0.7, eligible: true };
-  if (score >= 700) return { band: "700 to 749, good", foirCap: 0.55, securedFoirCap: 0.65, eligible: true };
-  if (score >= CREDIT_SCORE_FLOOR) return { band: "650 to 699, fair", foirCap: 0.45, securedFoirCap: 0.6, eligible: true };
-  return { band: `under ${CREDIT_SCORE_FLOOR}`, foirCap: 0, securedFoirCap: 0, eligible: false };
+  const band =
+    score >= 750
+      ? "750 and above, excellent"
+      : score >= 700
+        ? "700 to 749, good"
+        : score >= CREDIT_SCORE_FLOOR
+          ? "650 to 699, fair"
+          : `under ${CREDIT_SCORE_FLOOR}`;
+  return { band, foirCap: FOIR_CAP, securedFoirCap: FOIR_CAP, eligible: true };
 };
 
 const creditRefusal = (score, headlineLabel) => {
-  const policy = creditPolicyFor(score || 0);
-  if (!policy) {
-    return holding(
-      headlineLabel,
-      "Add your credit bureau score and we will estimate the loan you can service.",
-      ["This calculator requires a score of 650 or above."],
-      "CREDIT_SCORE_MISSING",
-    );
-  }
-  if (!policy.eligible) {
-    return holding(
-      headlineLabel,
-      `A score of ${Math.round(score || 0)} sits below the ${CREDIT_SCORE_FLOOR} most lenders need to sanction a loan.`,
-      [
-        "Clear overdue dues, keep card utilisation under 30% and check the report for errors.",
-        "A secured loan on property, gold or shares is judged on the asset rather than the score.",
-      ],
-      "CREDIT_SCORE_LOW",
-    );
-  }
-  return null;
+  if (creditPolicyFor(score || 0)) return null;
+  return holding(
+    headlineLabel,
+    "Add your credit bureau score and we will estimate the loan you can service.",
+    ["A score of 750 or above usually gets the widest repayment room and the best rate."],
+    "CREDIT_SCORE_MISSING",
+  );
 };
 
 module.exports = {
   FOIR_CAP,
   EDUCATION_FOIR_CAP,
+  EDUCATION_MARGIN,
   VEHICLE_LTV,
   MIN_HEADROOM,
   MIN_LOAN,
@@ -256,8 +243,6 @@ module.exports = {
   money,
   assetLtvFor,
   goldLtvFor,
-  maturityAgeFor,
-  monthsToMaturity,
   maxTenureFor,
   tenureText,
   holding,

@@ -2,6 +2,7 @@
 
 const {
   EDUCATION_FOIR_CAP,
+  EDUCATION_MARGIN,
   MIN_LOAN,
   creditRefusal,
   emiForPrincipal,
@@ -48,14 +49,15 @@ const educationEligibility = (input) => {
     );
   }
 
-  const value = roundTo(Math.max(0, cost - scholarships), 1000);
+  /* Site: cost less scholarships ka 90% finance hota hai (10% margin). */
+  const value = roundTo(Math.round(Math.max(0, cost - scholarships) * EDUCATION_MARGIN), 1000);
 
   const income = Math.max(0, input.coApplicantIncome || 0);
   const existing = Math.max(0, input.existingEmi || 0);
   const headroom = income > 0 ? Math.max(0, income * EDUCATION_FOIR_CAP - existing) : 0;
   const capacity = income > 0 ? roundTo(principalForEmi(headroom, roi, months), 1000) : 0;
 
-  const caps = [{ key: "cost", label: "Course cost less scholarships", value }];
+  const caps = [{ key: "cost", label: "Loan supported by the course cost", value }];
   if (income > 0) {
     caps.unshift({ key: "foir", label: "Repayment capacity", value: capacity });
   }
@@ -64,7 +66,7 @@ const educationEligibility = (input) => {
     return Object.assign(
       holding(
         "Indicative education loan",
-        `Scholarships cover most of this ${money(cost)} cost, leaving less than the ${money(MIN_LOAN)} most lenders will sanction.`,
+        `Scholarships leave a ${money(Math.max(0, cost - scholarships))} course cost, and the share that can be borrowed against it is under the ${money(MIN_LOAN)} most lenders will sanction.`,
         ["A larger loan can still be arranged against a longer course or additional eligible expenses."],
         "BELOW_MIN_LOAN",
       ),
@@ -123,8 +125,8 @@ const educationEligibility = (input) => {
         }
       : null,
     message: income > 0
-      ? `A ${money(cost)} course less ${money(scholarships)} of scholarships leaves ${money(value)}; the co-applicant's income supports ${money(capacity)}, so the estimate is ${money(loan)}, repayable over ${tenureText(months)}.`
-      : `A course costing ${money(cost)} less ${money(scholarships)} of scholarships supports about ${money(loan)}, repayable over ${tenureText(months)}.`,
+      ? `${binding} is the tighter limit, so it sets the estimate: about ${money(loan)} at ${roi}% p.a. over ${tenureText(months)}.`
+      : `Scholarships are deducted from the ${money(cost)} course cost, and 90% of the balance that can be borrowed sets the indicative loan of ${money(loan)} over ${tenureText(months)}.`,
     suggestions: [],
     reasonCode: null,
   };

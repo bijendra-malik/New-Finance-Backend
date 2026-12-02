@@ -33,7 +33,6 @@ const evaluate = (product, inputs) => {
       propertyValue: inputs.lrdPropertyValue,
       repaymentMonths: LRD_TENURE_YEARS * 12,
       ltvPercent: inputs.lrdLtv,
-      lenderLimit: inputs.lenderLimit,
       deductionPct: inputs.lrdDeduction,
       coveragePct: inputs.lrdCoverage,
       creditScore: inputs.creditScore,
@@ -77,6 +76,7 @@ const evaluate = (product, inputs) => {
       monthlyIncome: inputs.monthlyIncome,
       existingEmi: inputs.existingEmi,
       coApplicantIncome: inputs.commercialCoApplicant,
+      coApplicantEmi: inputs.coApplicantEmi,
       ltvPct: inputs.commercialLtv,
       creditScore: inputs.creditScore,
     });
@@ -91,8 +91,7 @@ const evaluate = (product, inputs) => {
       currentAssets: inputs.wcCurrentAssets,
       currentLiabilities: inputs.wcCurrentLiabilities,
       mode: inputs.wcMethod,
-      lenderLimit: inputs.lenderLimit,
-      existingLimit: inputs.existingLimit,
+      existingLimit: inputs.wcExistingLimit,
       creditScore: inputs.creditScore,
     });
   }
@@ -117,10 +116,8 @@ const evaluate = (product, inputs) => {
       stock: inputs.stock,
       debtors: inputs.debtors,
       otherCurrentLiabilities: inputs.otherCurrentLiabilities,
-      margin: inputs.odMargin,
       mode: inputs.odMode,
-      lenderLimit: inputs.lenderLimit,
-      existingLimit: inputs.existingLimit,
+      existingLimit: inputs.odExistingLimit,
       creditScore: inputs.creditScore,
     });
   }
@@ -134,8 +131,7 @@ const evaluate = (product, inputs) => {
       existingEmi: inputs.existingEmi,
       months: tenure,
       ltvPct: inputs.shareLtv,
-      lenderLimit: inputs.lenderLimit,
-      existingExposure: inputs.existingExposure,
+      existingExposure: inputs.shareExposure,
       creditScore: inputs.creditScore,
     });
   }
@@ -147,15 +143,15 @@ const evaluate = (product, inputs) => {
     existingEmi: inputs.existingEmi,
     age,
     occupation,
+    coApplicantIncome: inputs.coApplicantIncome,
+    coApplicantEmi: inputs.coApplicantEmi,
     tenureMonths: inputs.tenureMonths > 0 ? inputs.tenureMonths : tenure,
     roi: inputs.roi,
     assetValue: asset ? inputs[asset.field] : 0,
-    foirPct: inputs.vehicleFoir,
-    ltvPct: inputs.vehicleLtv,
     assetType: product.key === "lap" ? inputs.lapAssetType : undefined,
     cityCategory: product.key === "lap" ? inputs.lapCity : undefined,
     existingLoanOnAsset: product.key === "lap" ? inputs.lapExistingLoan : 0,
-    rentalIncome: product.key === "lap" && inputs.lapUsage === "Rented out" ? inputs.lapRent : 0,
+    rentalIncome: product.key === "lap" && inputs.lapUsage === "Rented Out" ? inputs.lapRent : 0,
     creditScore: inputs.creditScore,
   });
 };

@@ -12,7 +12,8 @@ const {
   tenureText,
 } = require("./core");
 
-const SHARE_LTV = 0.5;
+/* Live calculator ka default LTV 60% (20%–60% band). */
+const SHARE_LTV = 0.6;
 const MIN_SHARE_LOAN = 25000;
 
 const shareEligibility = (input) => {
@@ -25,7 +26,6 @@ const shareEligibility = (input) => {
   const months = Math.max(6, Math.min(product.maxTenureMonths, Math.round(input.months) || product.maxTenureMonths));
   const value = Math.max(0, input.marketValue);
   const ltv = Math.min(0.6, Math.max(0.2, (input.ltvPct !== undefined ? input.ltvPct : SHARE_LTV * 100) / 100));
-  const lenderLimit = roundTo(Math.max(0, input.lenderLimit || 0), 1000);
   const existingExposure = Math.max(0, input.existingExposure || 0);
 
   if (value <= 0) {
@@ -38,11 +38,8 @@ const shareEligibility = (input) => {
   }
 
   const caps = [
-    { key: "asset", label: `Pledged shares × ${Math.round(ltv * 100)}%`, value: roundTo(value * ltv, 1000) },
+    { key: "asset", label: "Loan supported by the pledged shares", value: roundTo(Math.round(value * ltv), 1000) },
   ];
-  if (lenderLimit > 0) {
-    caps.push({ key: "lender", label: "Lender's maximum limit", value: lenderLimit });
-  }
 
   if (income > 0) {
     const headroom = Math.max(0, income * FOIR_CAP - existing);
