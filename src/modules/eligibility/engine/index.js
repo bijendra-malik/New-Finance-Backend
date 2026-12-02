@@ -20,9 +20,7 @@ const { lrdEligibility, LRD_ROI, LRD_TENURE_YEARS, formulaFor } = require("./lrd
 const { shareEligibility } = require("./shares");
 
 const evaluate = (product, inputs) => {
-  const age = inputs.age;
-  const occupation = inputs.occupation;
-  const tenure = maxTenureFor(product, age, occupation);
+  const tenure = maxTenureFor(product);
 
   if (product.family === "lrd") {
     return lrdEligibility({
@@ -116,7 +114,6 @@ const evaluate = (product, inputs) => {
       stock: inputs.stock,
       debtors: inputs.debtors,
       otherCurrentLiabilities: inputs.otherCurrentLiabilities,
-      mode: inputs.odMode,
       existingLimit: inputs.odExistingLimit,
       creditScore: inputs.creditScore,
     });
@@ -141,14 +138,11 @@ const evaluate = (product, inputs) => {
     product,
     monthlyIncome: inputs.monthlyIncome,
     existingEmi: inputs.existingEmi,
-    age,
-    occupation,
     coApplicantIncome: inputs.coApplicantIncome,
     coApplicantEmi: inputs.coApplicantEmi,
     tenureMonths: inputs.tenureMonths > 0 ? inputs.tenureMonths : tenure,
     roi: inputs.roi,
     assetValue: asset ? inputs[asset.field] : 0,
-    downPayment: product.key === "vehicleLoan" ? inputs.downPayment : 0,
     assetType: product.key === "lap" ? inputs.lapAssetType : undefined,
     cityCategory: product.key === "lap" ? inputs.lapCity : undefined,
     existingLoanOnAsset: product.key === "lap" ? inputs.lapExistingLoan : 0,

@@ -13,7 +13,6 @@ const {
   creditRefusal,
   emiForPrincipal,
   holding,
-  maxTenureFor,
   money,
   principalForEmi,
   roundTo,
@@ -40,8 +39,8 @@ const termEligibility = (input) => {
   const foirCap = product.unsecured ? credit.foirCap : credit.securedFoirCap;
   const emiCap = income * foirCap;
   const headroom = Math.max(0, emiCap - existing);
-  const tenure = maxTenureFor(product);
-  const months = Math.min(product.maxTenureMonths, input.tenureMonths > 0 ? input.tenureMonths : tenure);
+  /* Dispatcher tenure hamesha set karke bhejta hai — gold 12, baaki product max. */
+  const months = Math.min(product.maxTenureMonths, input.tenureMonths);
 
   if (income <= 0) {
     return holding(
@@ -71,24 +70,13 @@ const termEligibility = (input) => {
     const effectiveLtv = isVehicle
       ? VEHICLE_LTV
       : assetLtvFor(product.asset, input.assetValue, input.assetType, input.cityCategory);
-    let secured = Math.max(
+    const secured = Math.max(
       0,
       input.assetValue * effectiveLtv - Math.max(0, input.existingLoanOnAsset || 0),
     );
-    let assetLabel = isVehicle ? "Loan supported by the vehicle" : "Loan supported by the property";
-
-    /* Site: vehicle par down payment diya ho to "on-road price − down payment" bhi cap banta hai. */
-    if (isVehicle) {
-      const afterDownPayment = Math.max(0, input.assetValue - Math.max(0, input.downPayment || 0));
-      if (afterDownPayment < secured) {
-        secured = afterDownPayment;
-        assetLabel = "On-road price less down payment";
-      }
-    }
-
     caps.push({
       key: "asset",
-      label: assetLabel,
+      label: isVehicle ? "Loan supported by the vehicle" : "Loan supported by the property",
       value: roundTo(Math.round(secured), 1000),
     });
   }
