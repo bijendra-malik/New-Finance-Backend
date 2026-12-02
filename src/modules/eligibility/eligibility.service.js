@@ -101,11 +101,10 @@ Home loan ka asset block — form ka property value aur co-applicant. LAP ke
 property block se alag, kyunki home me property type, city aur rent nahi hote.
 */
 const homeView = (item) => {
-  if (item.productKey !== "home" && item.productCode !== "home_loan") return null;
-
+  const isHome = item.productKey === "home" || item.productCode === "home_loan";
   const inputs = item.inputs || {};
   const propertyValue = Number(inputs.propertyValue) || 0;
-  if (propertyValue <= 0) return null;
+  if (!isHome || propertyValue <= 0) return null;
 
   return {
     propertyValue,
