@@ -42,6 +42,7 @@ const notFound = (message = "Eligibility check not found") => {
 };
 
 const LAP_PRODUCT = PRODUCTS.find((product) => product.key === "lap");
+const HOME_PRODUCT = PRODUCTS.find((product) => product.key === "home");
 
 /*
 LAP ka property block — admin drawer me "Property" section isi se banta hai.
@@ -95,6 +96,25 @@ const commercialView = (item) => {
   };
 };
 
+/*
+Home loan ka asset block — form ka property value aur co-applicant. LAP ke
+property block se alag, kyunki home me property type, city aur rent nahi hote.
+*/
+const homeView = (item) => {
+  if (item.productKey !== "home" && item.productCode !== "home_loan") return null;
+
+  const inputs = item.inputs || {};
+  const propertyValue = Number(inputs.propertyValue) || 0;
+  if (propertyValue <= 0) return null;
+
+  return {
+    propertyValue,
+    ltvPercent: Math.round(HOME_PRODUCT.asset.ltv * 100),
+    coApplicantIncome: Number(inputs.coApplicantIncome) || 0,
+    coApplicantEmi: Number(inputs.coApplicantEmi) || 0,
+  };
+};
+
 /* Ek hi flat view — public response aur admin list dono isi shape par chalte hain. */
 const toCheckView = (doc) => {
   const item = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
@@ -122,6 +142,7 @@ const toCheckView = (doc) => {
     annualIncome: item.annualIncome || 0,
     property: propertyView(item),
     commercial: commercialView(item),
+    home: homeView(item),
     existingEmi: item.existingEmi || 0,
     creditScore: item.creditScore || 0,
     netIncome: item.netIncome || 0,
