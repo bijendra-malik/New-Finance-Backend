@@ -148,6 +148,7 @@ const evaluate = (product, inputs) => {
     tenureMonths: inputs.tenureMonths > 0 ? inputs.tenureMonths : tenure,
     roi: inputs.roi,
     assetValue: asset ? inputs[asset.field] : 0,
+    downPayment: product.key === "vehicleLoan" ? inputs.downPayment : 0,
     assetType: product.key === "lap" ? inputs.lapAssetType : undefined,
     cityCategory: product.key === "lap" ? inputs.lapCity : undefined,
     existingLoanOnAsset: product.key === "lap" ? inputs.lapExistingLoan : 0,

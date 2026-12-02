@@ -273,6 +273,7 @@ const normalizeInput = (body = {}, productKey) => {
     propertyValue: num(body.propertyValue),
     turnover: num(body.turnover),
     vehiclePrice: num(body.vehiclePrice),
+    downPayment: num(body.downPayment ?? body.vehicleDownPayment),
     lapPropertyType,
     lapPropertyOther,
     lapAssetType:
