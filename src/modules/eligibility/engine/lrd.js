@@ -125,21 +125,21 @@ const lrdEligibility = (input) => {
 const formulaFor = (family) => {
   switch (family) {
     case "education":
-      return "Loan = course fees + hostel and living costs + other eligible expenses − scholarships − margin money";
+      return "Loan = (course fees + hostel and living costs + other eligible expenses − scholarships) × 90%";
     case "project":
       return `Loan = min(project cost − promoter contribution, principal serviced by projected cash flow at a ${DSCR_MIN}× DSCR)`;
     case "commercial":
-      return "Loan = min(repayment capacity at the assumed FOIR, property value × LTV, DSCR limit on the rent)";
+      return "Loan = min(repayment capacity at 70% FOIR on income plus 75% of rent, commercial property value × 90% LTV)";
     case "turnover":
-      return `Turnover method: limit = turnover × selected assessment % (${Math.round(WC_ASSESSMENT_PCT * 10000) / 100}% default) · Balance-sheet method: limit = min(turnover norm, current assets − current liabilities after margin) · Existing limits and lender limit reduce the available limit`;
+      return `Turnover method: limit = turnover × selected assessment % (${Math.round(WC_ASSESSMENT_PCT * 10000) / 100}% default) · Balance-sheet method: limit = min(turnover norm, current assets − current liabilities after margin) · Existing limits reduce the available limit`;
     case "wc":
-      return "Turnover method: requirement = turnover × 25%, bank finance = requirement × 75% (18.75% of turnover) · Drawing power = eligible stock + eligible receivables − margin − deductions · Limit = min(turnover norm, drawing power, MPBF)";
+      return "Turnover method: requirement = turnover × 25%, bank finance = requirement × 75% (18.75% of turnover) · Drawing power = stock × 75% + debtors × 70% · Limit = min(turnover norm, drawing power, MPBF), less existing limits";
     case "lrd":
       return "Net rent = rent × (1 − deduction) · Supported EMI = net rent × coverage · Loan = min(present value of that EMI over the remaining lease, property value × LTV)";
     case "share":
-      return "Loan = market value of approved shares × LTV (50% default, 20%–60%), net of the loan already drawn";
+      return "Loan = market value of approved shares × LTV (60% default, 20%–60%), net of the loan already drawn";
     case "gold":
-      return "Value = net weight × today's rate for the selected purity · Loan = value × LTV (85% ≤ ₹2.5L, 80% ≤ ₹5L, 75% above)";
+      return "Value = net weight × today's rate for the selected purity · Loan = value × 70% LTV";
     default:
       return "Loan = present value of the affordable EMI at the product rate and tenure";
   }

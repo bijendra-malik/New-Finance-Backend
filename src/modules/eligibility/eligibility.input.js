@@ -12,7 +12,6 @@ Yahan wahi validation hai jo page ke handleSubmit() me hai, wahi defaults
 */
 
 const { PRODUCTS, WC_ASSESSMENT_PCT } = require("./engine/core");
-const { LRD_LTV_MIN, LRD_LTV_MAX } = require("./engine/lrd");
 
 const MOBILE_REGEX = /^[6-9]\d{9}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -343,10 +342,8 @@ const normalizeInput = (body = {}, productKey) => {
     if (inputs.lrdRent <= 0) errors.lrdRent = "Enter the monthly rent your tenant pays";
     if (inputs.lrdLeaseYears <= 0) errors.lrdLeaseYears = "Enter the lease left to run in years";
     if (inputs.lrdPropertyValue <= 0) errors.lrdPropertyValue = "Enter the property's market value";
+    /* Doc: LTV 50%–90% ke beech clamp hota hai, invalid par error nahi. */
     if (!inputs.lrdLtv) inputs.lrdLtv = FORM_DEFAULTS.lrdLtv;
-    if (inputs.lrdLtv < LRD_LTV_MIN * 100 || inputs.lrdLtv > LRD_LTV_MAX * 100) {
-      errors.lrdLtv = `Lenders fund ${LRD_LTV_MIN * 100}% to ${LRD_LTV_MAX * 100}% of the discounted rent`;
-    }
   }
 
   if (family === "education" && inputs.eduFees <= 0) {

@@ -36,11 +36,8 @@ const WC_TURNOVER_REQUIREMENT = 0.25;
 const WC_BANK_SHARE = 0.75;
 const WC_TURNOVER_NORM = WC_TURNOVER_REQUIREMENT * WC_BANK_SHARE; // 18.75%
 
-const GOLD_LTV_SLABS = [
-  { upTo: 250000, ltv: 0.85 },
-  { upTo: 500000, ltv: 0.8 },
-  { upTo: Number.POSITIVE_INFINITY, ltv: 0.75 },
-];
+/* Doc: gold par flat 70% LTV, value ke slabs nahi. */
+const GOLD_LTV = 0.7;
 
 /* Website ke 13 products — key, ROI aur max tenure UI ke models se. */
 const PRODUCTS = [
@@ -141,14 +138,11 @@ const assetLtvFor = (asset, value, type, city) => {
     if (slab) ltv = slab.ltv;
   }
   if (city && asset.cityAdjustment) ltv -= asset.cityAdjustment[cityNameFor(city)] || 0;
-  return Math.max(0.3, ltv);
+  /* Float noise (0.8 − 0.1 = 0.7000000000000001) hatao — LTV 4 decimal tak. */
+  return Math.max(0.3, Math.round(ltv * 10000) / 10000);
 };
 
-const goldLtvFor = (value) => {
-  if (value <= 0) return 0;
-  const slab = GOLD_LTV_SLABS.find(({ upTo, ltv }) => value * ltv <= upTo);
-  return slab ? slab.ltv : 0.75;
-};
+const goldLtvFor = (value) => (value > 0 ? GOLD_LTV : 0);
 
 /* ── Tenure ──────────────────────────────────────────────────────────────── */
 
@@ -230,6 +224,7 @@ module.exports = {
   RENTAL_HAIRCUT,
   DSCR_MIN,
   COMMERCIAL_LTV,
+  GOLD_LTV,
   commercialLtvFor,
   WC_ASSESSMENT_PCT,
   WC_TURNOVER_NORM,
