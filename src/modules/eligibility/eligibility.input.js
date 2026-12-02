@@ -342,8 +342,7 @@ const normalizeInput = (body = {}, productKey) => {
     if (inputs.lrdRent <= 0) errors.lrdRent = "Enter the monthly rent your tenant pays";
     if (inputs.lrdLeaseYears <= 0) errors.lrdLeaseYears = "Enter the lease left to run in years";
     if (inputs.lrdPropertyValue <= 0) errors.lrdPropertyValue = "Enter the property's market value";
-    /* Doc: LTV 50%–90% ke beech clamp hota hai, invalid par error nahi. */
-    if (!inputs.lrdLtv) inputs.lrdLtv = FORM_DEFAULTS.lrdLtv;
+    /* LRD LTV 50%–90% ke beech engine me clamp hota hai, isliye yahan validation nahi. */
   }
 
   if (family === "education" && inputs.eduFees <= 0) {

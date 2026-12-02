@@ -146,8 +146,6 @@ const formulaFor = (family) => {
 };
 
 module.exports = {
-  LRD_LTV_MIN,
-  LRD_LTV_MAX,
   LRD_ROI,
   LRD_TENURE_YEARS,
   lrdEligibility,

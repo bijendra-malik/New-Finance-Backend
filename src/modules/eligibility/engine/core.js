@@ -142,8 +142,6 @@ const assetLtvFor = (asset, value, type, city) => {
   return Math.max(0.3, Math.round(ltv * 10000) / 10000);
 };
 
-const goldLtvFor = (value) => (value > 0 ? GOLD_LTV : 0);
-
 /* ── Tenure ──────────────────────────────────────────────────────────────── */
 
 /*
@@ -235,7 +233,6 @@ module.exports = {
   roundTo,
   money,
   assetLtvFor,
-  goldLtvFor,
   maxTenureFor,
   tenureText,
   holding,

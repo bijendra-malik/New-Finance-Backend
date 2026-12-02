@@ -2,11 +2,11 @@
 
 const {
   FOIR_CAP,
+  GOLD_LTV,
   MIN_GOLD_LOAN,
   MIN_HEADROOM,
   creditRefusal,
   emiForPrincipal,
-  goldLtvFor,
   holding,
   money,
   principalForEmi,
@@ -33,7 +33,7 @@ const goldEligibility = (input) => {
   }
 
   const value = netWeight * ratePerGram;
-  const ltv = goldLtvFor(value);
+  const ltv = GOLD_LTV;
   const ltvCap = roundTo(Math.round(value * ltv), 1000);
 
   const caps = [{ key: "gold", label: "Loan supported by the gold", value: ltvCap }];
