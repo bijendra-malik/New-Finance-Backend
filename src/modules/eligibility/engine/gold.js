@@ -34,7 +34,7 @@ const goldEligibility = (input) => {
 
   const value = netWeight * ratePerGram;
   const ltv = GOLD_LTV;
-  const ltvCap = roundTo(Math.round(value * ltv), 1000);
+  const ltvCap = roundTo(value * ltv, 1000);
 
   const caps = [{ key: "gold", label: "Loan supported by the gold", value: ltvCap }];
 
