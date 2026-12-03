@@ -44,6 +44,12 @@ const notFound = (message = "Eligibility check not found") => {
 const LAP_PRODUCT = PRODUCTS.find((product) => product.key === "lap");
 const HOME_PRODUCT = PRODUCTS.find((product) => product.key === "home");
 
+/* Dono secured products par form ke same co-applicant fields aate hain. */
+const coApplicantOf = (inputs) => ({
+  coApplicantIncome: Number(inputs.coApplicantIncome) || 0,
+  coApplicantEmi: Number(inputs.coApplicantEmi) || 0,
+});
+
 /*
 LAP ka property block — admin drawer me "Property" section isi se banta hai.
 Values saved inputs snapshot se aati hain, isliye purane checks par bhi
@@ -74,8 +80,7 @@ const propertyView = (item) => {
     rentCounted,
     existingLoan: Number(inputs.lapExistingLoan) || 0,
     ltvPercent: ltv > 0 ? Math.round(ltv * 1000) / 10 : null,
-    coApplicantIncome: Number(inputs.coApplicantIncome) || 0,
-    coApplicantEmi: Number(inputs.coApplicantEmi) || 0,
+    ...coApplicantOf(inputs),
   };
 };
 
@@ -111,8 +116,7 @@ const homeView = (item) => {
   return {
     propertyValue,
     ltvPercent: Math.round(HOME_PRODUCT.asset.ltv * 100),
-    coApplicantIncome: Number(inputs.coApplicantIncome) || 0,
-    coApplicantEmi: Number(inputs.coApplicantEmi) || 0,
+    ...coApplicantOf(inputs),
   };
 };
 
