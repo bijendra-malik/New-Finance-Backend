@@ -96,7 +96,8 @@ const emiForPrincipal = (principal, annualRate, months) => {
   return (principal * r * growth) / (growth - 1);
 };
 
-const roundTo = (value, step) => Math.max(0, Math.floor(value / step) * step);
+/* Doc §1: pehle rupee par round, phir step tak floor — value kabhi 0 se neeche nahi. */
+const roundTo = (value, step) => Math.max(0, Math.floor(Math.round(value) / step) * step);
 
 const money = (value) => `₹${Math.round(value).toLocaleString("en-IN")}`;
 
@@ -182,31 +183,45 @@ const holding = (headlineLabel, message, suggestions, reasonCode) => ({
 const CREDIT_SCORE_FLOOR = 650;
 
 /*
-Live calculator har score band par 70% FOIR lagata hai (band sirf label ke
-liye hai) aur low score par calculation refuse nahi karta — score sirf
-required hai. Wahi yahan mirror kiya gaya hai.
+Doc §1.7: floor se neeche score par koi estimate nahi milta. Floor aur usse
+upar har band par FOIR 70% hi lagta hai — band sirf label ke liye hai.
 */
 const creditPolicyFor = (score) => {
   if (!Number.isFinite(score) || score <= 0) return null;
+  if (score < CREDIT_SCORE_FLOOR) return null;
   const band =
     score >= 750
       ? "750 and above, excellent"
       : score >= 700
         ? "700 to 749, good"
-        : score >= CREDIT_SCORE_FLOOR
-          ? "650 to 699, fair"
-          : `under ${CREDIT_SCORE_FLOOR}`;
+        : "650 to 699, fair";
   return { band, foirCap: FOIR_CAP, securedFoirCap: FOIR_CAP };
 };
 
 const creditRefusal = (score, headlineLabel) => {
-  if (creditPolicyFor(score || 0)) return null;
-  return holding(
-    headlineLabel,
-    "Add your credit bureau score and we will estimate the loan you can service.",
-    ["A score of 750 or above usually gets the widest repayment room and the best rate."],
-    "CREDIT_SCORE_MISSING",
-  );
+  const value = Number.isFinite(score) ? score : 0;
+
+  if (value <= 0) {
+    return holding(
+      headlineLabel,
+      "Add your credit bureau score and we will estimate the loan you can service.",
+      ["A score of 750 or above usually gets the widest repayment room and the best rate."],
+      "CREDIT_SCORE_MISSING",
+    );
+  }
+
+  if (value < CREDIT_SCORE_FLOOR) {
+    return holding(
+      headlineLabel,
+      `A credit bureau score under ${CREDIT_SCORE_FLOOR} does not get an estimate — most lenders start lending at ${CREDIT_SCORE_FLOOR}.`,
+      [
+        `Clear dues and correct the bureau report to bring the score to ${CREDIT_SCORE_FLOOR} or above, then check again.`,
+      ],
+      "CREDIT_SCORE_BELOW_FLOOR",
+    );
+  }
+
+  return null;
 };
 
 module.exports = {
