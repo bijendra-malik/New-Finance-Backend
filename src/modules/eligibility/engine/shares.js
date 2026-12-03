@@ -38,7 +38,7 @@ const shareEligibility = (input) => {
   }
 
   const caps = [
-    { key: "asset", label: "Loan supported by the pledged shares", value: roundTo(Math.round(value * ltv), 1000) },
+    { key: "asset", label: "Loan supported by the pledged shares", value: roundTo(value * ltv, 1000) },
   ];
 
   if (income > 0) {
