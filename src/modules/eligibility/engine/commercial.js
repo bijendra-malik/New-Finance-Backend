@@ -39,7 +39,7 @@ const commercialEligibility = (input) => {
     caps.push({
       key: "asset",
       label: "Loan supported by the property",
-      value: roundTo(Math.round(propertyValue * ltv), 1000),
+      value: roundTo(propertyValue * ltv, 1000),
     });
   }
 
