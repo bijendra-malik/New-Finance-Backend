@@ -211,13 +211,18 @@ const normalizeInput = (body = {}, productKey) => {
   /* Product-scoped route path se product deta hai; path hi final hota hai. */
   const productInput = productKey ?? body.product ?? body.productCode ?? body.loanProduct;
   const product = resolveProduct(productInput);
+  /*
+  Occupation sirf term products ke form me select hota hai. Baaki products
+  (LRD, working capital, OD/CC, gold, project...) occupation nahi bhejte, isliye
+  yahan default "Salaried" invent nahi karte — jo aaya wahi rakhte hain.
+  */
   const occupationRaw = text(body.occupation);
   const occupation =
     product && product.key === "personal"
       ? "Salaried"
       : product && product.key === "business" && (occupationRaw === "Salaried" || !occupationRaw)
         ? "Self Employed - Business"
-        : occupationRaw || "Salaried";
+        : occupationRaw;
 
   const dateOfBirth = parseDateOfBirth(body);
   const age = dateOfBirth ? ageOn(dateOfBirth) : null;
