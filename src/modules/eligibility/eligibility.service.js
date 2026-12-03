@@ -136,7 +136,12 @@ const toCheckView = (doc) => {
     email: item.email || "",
     dateOfBirth: item.dateOfBirth || null,
     age: item.age !== undefined && item.age !== null ? item.age : null,
-    occupation: item.occupation || "",
+    /*
+    Occupation sirf term products (jinke form me select hai) ka jawab hai.
+    Purane records me baaki products ke liye default "Salaried" save ho gaya
+    tha — response me wahi default dikhana galat hai, isliye chhupa dete hain.
+    */
+    occupation: item.family === "term" ? item.occupation || "" : "",
 
     product: item.productCode || "",
     productKey: item.productKey || "",
