@@ -77,7 +77,7 @@ const termEligibility = (input) => {
     caps.push({
       key: "asset",
       label: isVehicle ? "Loan supported by the vehicle" : "Loan supported by the property",
-      value: roundTo(Math.round(secured), 1000),
+      value: roundTo(secured, 1000),
     });
   }
 
