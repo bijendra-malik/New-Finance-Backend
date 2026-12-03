@@ -120,6 +120,39 @@ const homeView = (item) => {
   };
 };
 
+/*
+Response me sirf wahi fields jaate hain jinka value hai. Income/EMI, property ya
+FOIR wale blocks un products me 0 / null hote hain jo unhe poochhte hi nahi
+(OD/CC, working capital...), isliye unhe response se hata dete hain. Admin
+parser missing key ko 0 / null hi samajhta hai, isliye shape badalne se kuch
+nahi tootta.
+*/
+const blankValue = (value) => {
+  if (value === null || value === undefined || value === "") return true;
+  if (typeof value === "number") return value === 0;
+  if (Array.isArray(value)) return value.length === 0;
+  if (value instanceof Date) return false;
+  if (typeof value === "object") return Object.keys(value).length === 0;
+  return false;
+};
+
+const compact = (view) => {
+  const result = {};
+  for (const [key, value] of Object.entries(view)) {
+    if (blankValue(value)) continue;
+    if (value instanceof Date || Array.isArray(value) || typeof value !== "object") {
+      result[key] = value;
+      continue;
+    }
+    const nested = {};
+    for (const [innerKey, innerValue] of Object.entries(value)) {
+      if (!blankValue(innerValue)) nested[innerKey] = innerValue;
+    }
+    if (Object.keys(nested).length > 0) result[key] = nested;
+  }
+  return result;
+};
+
 /* Ek hi flat view — public response aur admin list dono isi shape par chalte hain. */
 const toCheckView = (doc) => {
   const item = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
@@ -128,7 +161,7 @@ const toCheckView = (doc) => {
     ? item.caps.map((cap) => ({ key: cap.key || "", label: cap.label || "", value: cap.value || 0 }))
     : [];
 
-  return {
+  return compact({
     id: String(item._id || item.id || ""),
     checkNo: item.checkNo || null,
     name: item.name || "",
@@ -193,7 +226,7 @@ const toCheckView = (doc) => {
 
     source: item.source || "",
     checkedAt: item.createdAt || null,
-  };
+  });
 };
 
 /**
