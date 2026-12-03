@@ -19,7 +19,7 @@ const { legacyCodeFor } = require("./eligibility.input");
 
 const REASON_LABELS = {
   CREDIT_SCORE_MISSING: "Credit score required",
-  CREDIT_SCORE_BELOW_FLOOR: "Credit score below 650",
+  CREDIT_SCORE_BELOW_FLOOR: `Credit score below ${CREDIT_SCORE_FLOOR}`,
   INCOME_MISSING: "Income not enough or not declared",
   NO_EMI_HEADROOM: "Not enough EMI headroom",
   BELOW_MIN_LOAN: "Limit below this product's minimum loan",
