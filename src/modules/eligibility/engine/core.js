@@ -187,8 +187,8 @@ Doc §1.7: floor se neeche score par koi estimate nahi milta. Floor aur usse
 upar har band par FOIR 70% hi lagta hai — band sirf label ke liye hai.
 */
 const creditPolicyFor = (score) => {
-  if (!Number.isFinite(score) || score <= 0) return null;
-  if (score < CREDIT_SCORE_FLOOR) return null;
+  /* Ek hi jagah floor: missing (0 / NaN) aur floor se neeche — dono par policy nahi. */
+  if (!Number.isFinite(score) || score < CREDIT_SCORE_FLOOR) return null;
   const band =
     score >= 750
       ? "750 and above, excellent"
@@ -200,6 +200,8 @@ const creditPolicyFor = (score) => {
 
 const creditRefusal = (score, headlineLabel) => {
   const value = Number.isFinite(score) ? score : 0;
+  /* Floor sirf creditPolicyFor ke paas hai — yahan sirf message chunte hain. */
+  if (creditPolicyFor(value)) return null;
 
   if (value <= 0) {
     return holding(
@@ -210,18 +212,14 @@ const creditRefusal = (score, headlineLabel) => {
     );
   }
 
-  if (value < CREDIT_SCORE_FLOOR) {
-    return holding(
-      headlineLabel,
-      `A credit bureau score under ${CREDIT_SCORE_FLOOR} does not get an estimate — most lenders start lending at ${CREDIT_SCORE_FLOOR}.`,
-      [
-        `Clear dues and correct the bureau report to bring the score to ${CREDIT_SCORE_FLOOR} or above, then check again.`,
-      ],
-      "CREDIT_SCORE_BELOW_FLOOR",
-    );
-  }
-
-  return null;
+  return holding(
+    headlineLabel,
+    `A credit bureau score under ${CREDIT_SCORE_FLOOR} does not get an estimate — most lenders start lending at ${CREDIT_SCORE_FLOOR}.`,
+    [
+      `Clear dues and correct the bureau report to bring the score to ${CREDIT_SCORE_FLOOR} or above, then check again.`,
+    ],
+    "CREDIT_SCORE_BELOW_FLOOR",
+  );
 };
 
 module.exports = {
