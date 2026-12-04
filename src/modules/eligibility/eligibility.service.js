@@ -30,6 +30,11 @@ const MAX_PAGE_SIZE = 100;
 const DUPLICATE_WINDOW_MS = 60 * 1000;
 const MAX_MESSAGE = 1200;
 
+/* Website result card ka top label (badge) — engine ka per-product label
+   ("Indicative gold loan" / "Indicative sanctioned limit"…) card par dikhta
+   nahi, isliye public response me yahi ek text jaata hai. */
+const PUBLIC_HEADLINE_LABEL = "A bank or NBFC may offer";
+
 const clampText = (value, max) => {
   const trimmed = text(value);
   return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1)}…`;
@@ -258,7 +263,9 @@ const toPublicResult = (view) => {
     eligible: Boolean(view.eligible),
 
     headline: view.headline ?? null,
-    headlineLabel: view.headlineLabel ?? null,
+    /* Badge sirf eligible card par hota hai; rejection par site apna
+       "Not eligible" dikhati hai, isliye label null jaata hai. */
+    headlineLabel: view.eligible ? PUBLIC_HEADLINE_LABEL : null,
     monthly: monthly ?? null,
     monthlyLabel: view.monthlyLabel ?? null,
     totalInterest: interest > 0 ? interest : null,
