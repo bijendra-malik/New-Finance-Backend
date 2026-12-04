@@ -33,7 +33,7 @@ const MAX_MESSAGE = 1200;
 /* Website result card ka top label (badge) — engine ka per-product label
    ("Indicative gold loan" / "Indicative sanctioned limit"…) card par dikhta
    nahi, isliye public response me yahi ek text jaata hai. */
-const PUBLIC_HEADLINE_LABEL = "A bank or NBFC may offer";
+const PUBLIC_HEADLINE_LABEL = "A Bank or NBFC may offer";
 
 const clampText = (value, max) => {
   const trimmed = text(value);
