@@ -183,44 +183,39 @@ const holding = (headlineLabel, message, suggestions, reasonCode) => ({
 const CREDIT_SCORE_FLOOR = 650;
 
 /*
-Doc §1.7: floor se neeche score par koi estimate nahi milta. Floor aur usse
-upar har band par FOIR 70% hi lagta hai — band sirf label ke liye hai.
+Floor se neeche score par bhi calculation poori chalti hai, taaki page bata
+sake kitna loan mil sakta hai — par result not eligible rehta hai aur low-score
+warning message ke saath amount jaata hai. Har band par FOIR 70%.
 */
 const creditPolicyFor = (score) => {
-  /* Ek hi jagah floor: missing (0 / NaN) aur floor se neeche — dono par policy nahi. */
-  if (!Number.isFinite(score) || score < CREDIT_SCORE_FLOOR) return null;
+  /* Ek hi refusal: score hi nahi diya (0 / NaN). */
+  if (!Number.isFinite(score) || score <= 0) return null;
   const band =
     score >= 750
       ? "750 and above, excellent"
       : score >= 700
         ? "700 to 749, good"
-        : "650 to 699, fair";
+        : score >= CREDIT_SCORE_FLOOR
+          ? "650 to 699, fair"
+          : `below ${CREDIT_SCORE_FLOOR}, caution`;
   return { band, foirCap: FOIR_CAP, securedFoirCap: FOIR_CAP };
 };
 
 const creditRefusal = (score, headlineLabel) => {
   const value = Number.isFinite(score) ? score : 0;
-  /* Floor sirf creditPolicyFor ke paas hai — yahan sirf message chunte hain. */
   if (creditPolicyFor(value)) return null;
-
-  if (value <= 0) {
-    return holding(
-      headlineLabel,
-      "Add your credit bureau score and we will estimate the loan you can service.",
-      ["A score of 750 or above usually gets the widest repayment room and the best rate."],
-      "CREDIT_SCORE_MISSING",
-    );
-  }
 
   return holding(
     headlineLabel,
-    `A credit bureau score under ${CREDIT_SCORE_FLOOR} does not get an estimate — most lenders start lending at ${CREDIT_SCORE_FLOOR}.`,
-    [
-      `Clear dues and correct the bureau report to bring the score to ${CREDIT_SCORE_FLOOR} or above, then check again.`,
-    ],
-    "CREDIT_SCORE_BELOW_FLOOR",
+    "Add your credit bureau score and we will estimate the loan you can service.",
+    ["A score of 750 or above usually gets the widest repayment room and the best rate."],
+    "CREDIT_SCORE_MISSING",
   );
 };
+
+/* Doc §3 low-score banner — floor se neeche score par estimate ke saath. */
+const lowScoreMessage = (headline) =>
+  `As per your income, existing EMI obligations and the security offered, the amount a lender may offer is ${money(headline)}. However, your CIBIL score is below ${CREDIT_SCORE_FLOOR}. In such cases, the lender may offer a higher interest rate (ROI), reduce the eligible loan amount, or reject the application altogether. The final decision rests solely with the bank or NBFC.`;
 
 module.exports = {
   FOIR_CAP,
@@ -251,4 +246,5 @@ module.exports = {
   holding,
   creditPolicyFor,
   creditRefusal,
+  lowScoreMessage,
 };
