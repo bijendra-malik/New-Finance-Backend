@@ -29,7 +29,8 @@ const checkFor = (productKey) => async (req, res, next) => {
     const { check, duplicate } = await service.createEligibilityCheck(req.body, productKey);
 
     /*
-    Website ko sirf result card ke 15 fields jaate hain (toPublicResult) — poora
+    Website ko sirf result card ke fields jaate hain (toPublicResult: eligible 11,
+    rejection 14) — poora
     admin record nahi. Product block, caps, FOIR internals aur PII response me
     nahi bhejte; wahi record admin endpoints se milta hai. Naya check 201,
     duplicate 200.
