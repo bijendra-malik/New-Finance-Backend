@@ -29,11 +29,12 @@ const checkFor = (productKey) => async (req, res, next) => {
     const { check, duplicate } = await service.createEligibilityCheck(req.body, productKey);
 
     /*
-    Response sirf check row hai — koi wrapper, product block, outcome snapshot
-    ya duplicate headline/caps nahi. Jo field response me chahiye wo toCheckView
-    me add karo, yahan nahi. Naya check 201, duplicate 200.
+    Website ko sirf result card ke 15 fields jaate hain (toPublicResult) — poora
+    admin record nahi. Product block, caps, FOIR internals aur PII response me
+    nahi bhejte; wahi record admin endpoints se milta hai. Naya check 201,
+    duplicate 200.
     */
-    res.status(duplicate ? 200 : 201).json(check);
+    res.status(duplicate ? 200 : 201).json(service.toPublicResult(check));
   } catch (error) {
     if (error.statusCode === 400 && error.errors) {
       return res.status(400).json({
