@@ -227,14 +227,13 @@ const toCheckView = (doc) => {
     reason: item.reason || null,
     reasonCode: item.reasonCode || null,
     message: item.message || "",
-    suggestions: Array.isArray(outcome.suggestions) ? outcome.suggestions : [],
 
     source: item.source || "",
     checkedAt: item.createdAt || null,
   });
 };
 
-/* Website card ke fields hi (eligible 11, rejection 14) — admin ka poora record
+/* Website card ke fields hi (eligible 11, rejection 13) — admin ka poora record
    `toCheckView` se milta hai. */
 const toPublicResult = (view) => {
   const { monthly } = view;
@@ -270,15 +269,10 @@ const toPublicResult = (view) => {
     creditScore: view.creditScore ?? 0,
   };
 
-  /*
-  Eligible card par message aur suggestions kahin dikhte nahi (wo sirf rejection
-  card par reason ke saath aate hain) — isliye eligible response me ye keys hain
-  hi nahi. Rejection par teeno bhare hue jaate hain.
-  */
+  /* The public card needs the reason and message on rejection, not suggestions. */
   if (!eligible) {
     result.reason = view.reason ?? null;
     result.message = view.message || "";
-    result.suggestions = view.suggestions ?? [];
   }
 
   return result;
@@ -461,10 +455,13 @@ const getEligibilityCheck = async (id) => {
   const doc = await EligibilityCheck.findById(id).lean();
   if (!doc) throw notFound();
 
+  const outcome = { ...(doc.outcome || {}) };
+  delete outcome.suggestions;
+
   /* Admin drawer ko poora audit snapshot bhi milta hai — list halka rehta hai. */
   return Object.assign(toCheckView(doc), {
     inputs: doc.inputs || {},
-    outcome: doc.outcome || {},
+    outcome,
   });
 };
 

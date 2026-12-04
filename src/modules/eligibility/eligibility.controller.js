@@ -30,7 +30,7 @@ const checkFor = (productKey) => async (req, res, next) => {
 
     /*
     Website ko sirf result card ke fields jaate hain (toPublicResult: eligible 11,
-    rejection 14) — poora
+    rejection 13) — poora
     admin record nahi. Product block, caps, FOIR internals aur PII response me
     nahi bhejte; wahi record admin endpoints se milta hai. Naya check 201,
     duplicate 200.
