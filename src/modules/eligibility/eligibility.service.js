@@ -347,8 +347,10 @@ const createEligibilityCheck = async (body = {}, productKey) => {
     maxEmi: monthlyCap,
     roi: outcome.roi || input.product.roi,
     tenureMonths: outcome.months || null,
-    maxLoanAmount: eligible ? outcome.headline : null,
-    emi: eligible ? outcome.monthly : null,
+    /* Low-score estimate par bhi amount save hota hai (eligible false rehta
+       hai) — warna calculation admin aur card dono me gayab ho jaati. */
+    maxLoanAmount: outcome.headline || null,
+    emi: outcome.monthly || null,
     headline: outcome.headline || 0,
     headlineLabel: outcome.headlineLabel || "",
     monthly: outcome.monthly || 0,
