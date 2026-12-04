@@ -229,6 +229,60 @@ const toCheckView = (doc) => {
   });
 };
 
+/*
+Public calculator ka response — website ke result card jitna hi (15 fields).
+
+`toCheckView` admin list/drawer aur public, dono ka shape hai; isliye usko chheda
+nahi. Public response yahan se alag banta hai. Engine ke internals (productData,
+caps, binding, foirPercent, maxEmi, foirIncome, emiHeadroom, netIncome,
+maxLoanAmount, emi, PII, id/checkNo/source/checkedAt) website par nahi jaate — wo
+admin endpoints me poore record ke saath rehte hain.
+
+Not-eligible par amount wali fields null jaati hain, aur reason/message/
+suggestions bhare hue.
+*/
+const toPublicResult = (check) => {
+  const view = check || {};
+
+  const headline = view.eligible ? (view.headline ?? view.maxLoanAmount ?? null) : null;
+  const monthly = view.eligible ? (view.monthly ?? view.emi ?? null) : null;
+  /* Principal maxLoanAmount hai — gold me headline per-gram hota hai, amount nahi. */
+  const principal = view.maxLoanAmount ?? view.headline ?? null;
+  const tenureMonths = view.tenureMonths ?? null;
+
+  /* Total interest engine nahi deta: EMI × tenure − principal. */
+  let totalInterest = null;
+  if (view.eligible && principal > 0 && monthly > 0 && tenureMonths > 0) {
+    const interest = Math.round(monthly * tenureMonths - principal);
+    if (interest > 0) totalInterest = interest;
+  }
+
+  return {
+    eligible: Boolean(view.eligible),
+
+    headline,
+    headlineLabel: view.headlineLabel || "Approx.",
+    monthly,
+    monthlyLabel: view.monthlyLabel || "Monthly EMI",
+    totalInterest,
+
+    roi: view.roi ?? null,
+    tenureMonths,
+    /* productData.credit.band flat karke bhejte hain — poora block nahi. */
+    creditBand:
+      (view.productData && view.productData.credit && view.productData.credit.band) || null,
+
+    /* "Based on ₹90,000 monthly net income, ₹0 of EMIs and a credit score of 700." */
+    monthlyIncome: view.monthlyIncome ?? 0,
+    existingEmi: view.existingEmi ?? 0,
+    creditScore: view.creditScore ?? 0,
+
+    reason: view.reason ?? null,
+    message: view.message || "",
+    suggestions: Array.isArray(view.suggestions) ? view.suggestions : [],
+  };
+};
+
 /**
  * Naya check: validate -> calculate -> save.
  * Same applicant + same product + same inputs 1 minute me dobara aaye to naya
@@ -465,6 +519,7 @@ const eligibilityCheckStats = async () => {
 
 module.exports = {
   rateCard,
+  toPublicResult,
   createEligibilityCheck,
   getEligibilityCheck,
   deleteEligibilityCheck,
