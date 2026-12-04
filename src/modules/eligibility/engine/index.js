@@ -8,7 +8,7 @@ bheje jaate hain. Inputs flat FormState keys me aate hain (numbers).
 ==========================================
 */
 
-const { maxTenureFor } = require("./core");
+const { CREDIT_SCORE_FLOOR, lowScoreMessage, maxTenureFor } = require("./core");
 const { termEligibility } = require("./term");
 const { goldEligibility } = require("./gold");
 const { educationEligibility } = require("./education");
@@ -19,7 +19,7 @@ const { workingCapitalEligibility } = require("./workingCapital");
 const { lrdEligibility, LRD_ROI, LRD_TENURE_YEARS, formulaFor } = require("./lrd");
 const { shareEligibility } = require("./shares");
 
-const evaluate = (product, inputs) => {
+const evaluateProduct = (product, inputs) => {
   const tenure = maxTenureFor(product);
 
   if (product.family === "lrd") {
@@ -149,6 +149,27 @@ const evaluate = (product, inputs) => {
     rentalIncome: product.key === "lap" && inputs.lapUsage === "Rented Out" ? inputs.lapRent : 0,
     creditScore: inputs.creditScore,
   });
+};
+
+/*
+Score floor se neeche: family engine ka poora calculation wahi rehta hai
+(headline, EMI, caps), bas result not eligible hota hai aur message me
+low-score warning + amount chala jaata hai.
+*/
+const evaluate = (product, inputs) => {
+  const outcome = evaluateProduct(product, inputs);
+  const score = Number(inputs.creditScore) || 0;
+  if (!outcome.eligible || score <= 0 || score >= CREDIT_SCORE_FLOOR) return outcome;
+
+  return {
+    ...outcome,
+    eligible: false,
+    reasonCode: "CREDIT_SCORE_LOW",
+    message: lowScoreMessage(outcome.headline),
+    suggestions: [
+      `Clear dues and correct the bureau report to bring the score to ${CREDIT_SCORE_FLOOR} or above, then check again.`,
+    ],
+  };
 };
 
 module.exports = { evaluate, formulaFor };
