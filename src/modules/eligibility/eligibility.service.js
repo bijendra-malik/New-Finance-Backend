@@ -234,24 +234,8 @@ const toCheckView = (doc) => {
   });
 };
 
-/*
-Public calculator ka response — website ke result card jitna hi (11 fields eligible,
-14 rejection par).
-
-`toCheckView` admin list/drawer aur public, dono ka shape hai; isliye usko chheda
-nahi. Public response yahan se alag banta hai. Engine ke internals (productData,
-caps, binding, foirPercent, maxEmi, foirIncome, emiHeadroom, netIncome,
-maxLoanAmount, emi, PII, id/checkNo/source/checkedAt) website par nahi jaate — wo
-admin endpoints me poore record ke saath rehte hain. `productData.credit.band`
-bhi nahi jaata: card par band kahin dikhta nahi.
-
-Koi fallback nahi chahiye: har eligible engine outcome `headline` aur `monthly`
-> 0 set karta hai, aur refusal (`holding`) unhe 0 rakhta hai — jise `compact()`
-hata deta hai, isliye not-eligible par woh keys apne aap null ban jaati hain.
-
-`message` aur `suggestions` eligible card par dikhte hi nahi, isliye eligible
-response me nahi bhejte; rejection par `reason` ke saath aate hain.
-*/
+/* Website card ke fields hi (eligible 11, rejection 14) — admin ka poora record
+   `toCheckView` se milta hai. */
 const toPublicResult = (view) => {
   const { monthly } = view;
   const eligible = Boolean(view.eligible);
