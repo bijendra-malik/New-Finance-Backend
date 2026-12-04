@@ -235,7 +235,8 @@ const toCheckView = (doc) => {
 };
 
 /*
-Public calculator ka response — website ke result card jitna hi (14 fields).
+Public calculator ka response — website ke result card jitna hi (11 fields eligible,
+14 rejection par).
 
 `toCheckView` admin list/drawer aur public, dono ka shape hai; isliye usko chheda
 nahi. Public response yahan se alag banta hai. Engine ke internals (productData,
@@ -247,9 +248,13 @@ bhi nahi jaata: card par band kahin dikhta nahi.
 Koi fallback nahi chahiye: har eligible engine outcome `headline` aur `monthly`
 > 0 set karta hai, aur refusal (`holding`) unhe 0 rakhta hai — jise `compact()`
 hata deta hai, isliye not-eligible par woh keys apne aap null ban jaati hain.
+
+`message` aur `suggestions` eligible card par dikhte hi nahi, isliye eligible
+response me nahi bhejte; rejection par `reason` ke saath aate hain.
 */
 const toPublicResult = (view) => {
-  const monthly = view.monthly;
+  const { monthly } = view;
+  const eligible = Boolean(view.eligible);
 
   /* Total interest engine nahi deta: EMI × tenure − principal. Interest-only
      products (OD/CC: monthly = interest at full draw) par ye negative aata hai,
@@ -259,14 +264,16 @@ const toPublicResult = (view) => {
       ? Math.round(monthly * view.tenureMonths - view.maxLoanAmount)
       : 0;
 
-  return {
-    eligible: Boolean(view.eligible),
+  const result = {
+    eligible,
 
-    headline: view.headline ?? null,
+    /* Engine refusal par 0 deta hai (aur `compact()` use gira deta hai) —
+       dono surat me response me null hi jaana chahiye. */
+    headline: view.headline || null,
     /* Badge sirf eligible card par hota hai; rejection par site apna
        "Not eligible" dikhati hai, isliye label null jaata hai. */
-    headlineLabel: view.eligible ? PUBLIC_HEADLINE_LABEL : null,
-    monthly: monthly ?? null,
+    headlineLabel: eligible ? PUBLIC_HEADLINE_LABEL : null,
+    monthly: monthly || null,
     monthlyLabel: view.monthlyLabel ?? null,
     totalInterest: interest > 0 ? interest : null,
 
@@ -277,11 +284,20 @@ const toPublicResult = (view) => {
     monthlyIncome: view.monthlyIncome ?? 0,
     existingEmi: view.existingEmi ?? 0,
     creditScore: view.creditScore ?? 0,
-
-    reason: view.reason ?? null,
-    message: view.message || "",
-    suggestions: view.suggestions ?? [],
   };
+
+  /*
+  Eligible card par message aur suggestions kahin dikhte nahi (wo sirf rejection
+  card par reason ke saath aate hain) — isliye eligible response me ye keys hain
+  hi nahi. Rejection par teeno bhare hue jaate hain.
+  */
+  if (!eligible) {
+    result.reason = view.reason ?? null;
+    result.message = view.message || "";
+    result.suggestions = view.suggestions ?? [];
+  }
+
+  return result;
 };
 
 /**
