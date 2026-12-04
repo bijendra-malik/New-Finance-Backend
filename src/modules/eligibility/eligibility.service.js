@@ -230,47 +230,41 @@ const toCheckView = (doc) => {
 };
 
 /*
-Public calculator ka response — website ke result card jitna hi (15 fields).
+Public calculator ka response — website ke result card jitna hi (14 fields).
 
 `toCheckView` admin list/drawer aur public, dono ka shape hai; isliye usko chheda
 nahi. Public response yahan se alag banta hai. Engine ke internals (productData,
 caps, binding, foirPercent, maxEmi, foirIncome, emiHeadroom, netIncome,
 maxLoanAmount, emi, PII, id/checkNo/source/checkedAt) website par nahi jaate — wo
-admin endpoints me poore record ke saath rehte hain.
+admin endpoints me poore record ke saath rehte hain. `productData.credit.band`
+bhi nahi jaata: card par band kahin dikhta nahi.
 
-Not-eligible par amount wali fields null jaati hain, aur reason/message/
-suggestions bhare hue.
+Koi fallback nahi chahiye: har eligible engine outcome `headline` aur `monthly`
+> 0 set karta hai, aur refusal (`holding`) unhe 0 rakhta hai — jise `compact()`
+hata deta hai, isliye not-eligible par woh keys apne aap null ban jaati hain.
 */
-const toPublicResult = (check) => {
-  const view = check || {};
+const toPublicResult = (view) => {
+  const monthly = view.monthly;
 
-  const headline = view.eligible ? (view.headline ?? view.maxLoanAmount ?? null) : null;
-  const monthly = view.eligible ? (view.monthly ?? view.emi ?? null) : null;
-  /* Principal maxLoanAmount hai — gold me headline per-gram hota hai, amount nahi. */
-  const principal = view.maxLoanAmount ?? view.headline ?? null;
-  const tenureMonths = view.tenureMonths ?? null;
-
-  /* Total interest engine nahi deta: EMI × tenure − principal. */
-  let totalInterest = null;
-  if (view.eligible && principal > 0 && monthly > 0 && tenureMonths > 0) {
-    const interest = Math.round(monthly * tenureMonths - principal);
-    if (interest > 0) totalInterest = interest;
-  }
+  /* Total interest engine nahi deta: EMI × tenure − principal. Interest-only
+     products (OD/CC: monthly = interest at full draw) par ye negative aata hai,
+     isliye null hi rehta hai. */
+  const interest =
+    view.maxLoanAmount > 0 && monthly > 0 && view.tenureMonths > 0
+      ? Math.round(monthly * view.tenureMonths - view.maxLoanAmount)
+      : 0;
 
   return {
     eligible: Boolean(view.eligible),
 
-    headline,
-    headlineLabel: view.headlineLabel || "Approx.",
-    monthly,
-    monthlyLabel: view.monthlyLabel || "Monthly EMI",
-    totalInterest,
+    headline: view.headline ?? null,
+    headlineLabel: view.headlineLabel ?? null,
+    monthly: monthly ?? null,
+    monthlyLabel: view.monthlyLabel ?? null,
+    totalInterest: interest > 0 ? interest : null,
 
     roi: view.roi ?? null,
-    tenureMonths,
-    /* productData.credit.band flat karke bhejte hain — poora block nahi. */
-    creditBand:
-      (view.productData && view.productData.credit && view.productData.credit.band) || null,
+    tenureMonths: view.tenureMonths ?? null,
 
     /* "Based on ₹90,000 monthly net income, ₹0 of EMIs and a credit score of 700." */
     monthlyIncome: view.monthlyIncome ?? 0,
@@ -279,7 +273,7 @@ const toPublicResult = (check) => {
 
     reason: view.reason ?? null,
     message: view.message || "",
-    suggestions: Array.isArray(view.suggestions) ? view.suggestions : [],
+    suggestions: view.suggestions ?? [],
   };
 };
 
