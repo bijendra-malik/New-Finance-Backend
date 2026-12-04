@@ -158,6 +158,8 @@ low-score warning + amount chala jaata hai.
 */
 const evaluate = (product, inputs) => {
   const outcome = evaluateProduct(product, inputs);
+  delete outcome.suggestions;
+
   const score = Number(inputs.creditScore) || 0;
   if (!outcome.eligible || score <= 0 || score >= CREDIT_SCORE_FLOOR) return outcome;
 
@@ -166,9 +168,6 @@ const evaluate = (product, inputs) => {
     eligible: false,
     reasonCode: "CREDIT_SCORE_LOW",
     message: lowScoreMessage(outcome.headline),
-    suggestions: [
-      `Clear dues and correct the bureau report to bring the score to ${CREDIT_SCORE_FLOOR} or above, then check again.`,
-    ],
   };
 };
 

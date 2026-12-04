@@ -233,8 +233,7 @@ const toCheckView = (doc) => {
   });
 };
 
-/* Website card ke fields hi (eligible 11, rejection 13) — admin ka poora record
-   `toCheckView` se milta hai. */
+/* Website card fields only; Home Loan also returns the co-applicant inputs. */
 const toPublicResult = (view) => {
   const { monthly } = view;
   const eligible = Boolean(view.eligible);
@@ -268,6 +267,12 @@ const toPublicResult = (view) => {
     existingEmi: view.existingEmi ?? 0,
     creditScore: view.creditScore ?? 0,
   };
+
+  if (view.productKey === "home") {
+    const home = view.home || {};
+    result.coApplicantIncome = home.coApplicantIncome || 0;
+    result.coApplicantEmi = home.coApplicantEmi || 0;
+  }
 
   /* The public card needs the reason and message on rejection, not suggestions. */
   if (!eligible) {

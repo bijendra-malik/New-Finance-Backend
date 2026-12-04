@@ -29,11 +29,10 @@ const checkFor = (productKey) => async (req, res, next) => {
     const { check, duplicate } = await service.createEligibilityCheck(req.body, productKey);
 
     /*
-    Website ko sirf result card ke fields jaate hain (toPublicResult: eligible 11,
-    rejection 13) — poora
-    admin record nahi. Product block, caps, FOIR internals aur PII response me
-    nahi bhejte; wahi record admin endpoints se milta hai. Naya check 201,
-    duplicate 200.
+    Website ko sirf result card ke fields jaate hain (Home Loan me co-applicant
+    inputs bhi), poora admin record nahi. Product block, caps, FOIR internals aur
+    PII response me nahi bhejte; wahi record admin endpoints se milta hai.
+    Naya check 201, duplicate 200.
     */
     res.status(duplicate ? 200 : 201).json(service.toPublicResult(check));
   } catch (error) {
