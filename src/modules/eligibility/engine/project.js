@@ -66,7 +66,7 @@ const projectEligibility = (input) => {
         ["A larger debt requirement or stronger projected cash flow supports a bigger loan."],
         "BELOW_MIN_LOAN",
       ),
-      { caps, binding, roi, months },
+      { caps, binding, roi, months, dscr },
     );
   }
 
@@ -78,6 +78,7 @@ const projectEligibility = (input) => {
     monthlyLabel: "Monthly EMI",
     roi,
     months,
+    dscr,
     caps,
     binding,
     foir: null,
