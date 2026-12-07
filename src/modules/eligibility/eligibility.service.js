@@ -173,6 +173,8 @@ const toCheckView = (doc) => {
           companyName: text(inputs.vehicleCompanyName),
           modelNumber: inputs.vehicleModelNumber || null,
           price: inputs.vehiclePrice || 0,
+          coApplicantIncome: inputs.coApplicantIncome || 0,
+          coApplicantEmi: inputs.coApplicantEmi || 0,
         }
       : null;
   const education =
@@ -322,7 +324,14 @@ const toPublicResult = (view) => {
   }
 
   if (view.productKey === "vehicleLoan") {
-    result.vehicle = view.vehicle || { companyName: "", modelNumber: null, price: 0 };
+    const vehicle = view.vehicle || {};
+    result.vehicle = {
+      companyName: vehicle.companyName || "",
+      modelNumber: vehicle.modelNumber || null,
+      price: vehicle.price || 0,
+    };
+    result.coApplicantIncome = vehicle.coApplicantIncome || 0;
+    result.coApplicantEmi = vehicle.coApplicantEmi || 0;
     result.caps = view.caps || [];
     result.binding = view.binding ?? null;
     const credit = view.productData && view.productData.credit;
