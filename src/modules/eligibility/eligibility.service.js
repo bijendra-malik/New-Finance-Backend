@@ -188,6 +188,19 @@ const toCheckView = (doc) => {
           coApplicantIncome: inputs.coApplicantIncome || 0,
         }
       : null;
+  const project =
+    item.productKey === "projectLoan"
+      ? {
+          projectCost: Number(inputs.projectCost) || 0,
+          promoterContribution: Number(inputs.projectContribution) || 0,
+          monthlyCashFlow: Number(inputs.projectCashFlow) || 0,
+          fundingGap: Math.max(
+            0,
+            (Number(inputs.projectCost) || 0) - (Number(inputs.projectContribution) || 0),
+          ),
+          dscr: Number(outcome.dscr) || Number(inputs.projectDscr) || 1.25,
+        }
+      : null;
 
   return compact({
     id: String(item._id || item.id || ""),
@@ -216,6 +229,7 @@ const toCheckView = (doc) => {
     home: homeView(item),
     vehicle,
     education,
+    project,
     existingEmi: item.existingEmi || 0,
     creditScore: item.creditScore || 0,
     netIncome: item.netIncome || 0,
@@ -337,6 +351,34 @@ const toPublicResult = (view) => {
     const credit = view.productData && view.productData.credit;
     result.creditBand = (credit && credit.band) || null;
     result.message = view.message || "";
+  }
+
+  if (view.productKey === "projectLoan") {
+    const project = view.project || {};
+    delete result.totalInterest;
+    delete result.monthlyIncome;
+    delete result.existingEmi;
+    result.project = {
+      projectCost: project.projectCost || 0,
+      promoterContribution: project.promoterContribution || 0,
+      monthlyCashFlow: project.monthlyCashFlow || 0,
+      fundingGap: project.fundingGap || 0,
+      dscr: project.dscr || 1.25,
+    };
+    result.caps = view.caps || [];
+    result.binding = view.binding ?? null;
+    result.bindingMessage = "You get the lowest of these — the smallest figure becomes your estimate.";
+    result.detailsMessage = `Based on a ${money(project.projectCost || 0)} project with ${money(
+      project.promoterContribution || 0,
+    )} from the promoters.`;
+
+    const dscrCap = result.caps.find((cap) => cap.key === "dscr");
+    result.message =
+      project.monthlyCashFlow > 0 && dscrCap
+        ? `The funding gap is ${money(project.fundingGap)}, projected cash flow of ${money(
+            project.monthlyCashFlow,
+          )} a month supports ${money(dscrCap.value)} at a ${project.dscr}× DSCR, and the lower of the two sets the loan.`
+        : view.message || "";
   }
 
   if (view.productKey === "educationLoan") {
