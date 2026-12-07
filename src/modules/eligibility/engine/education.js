@@ -5,6 +5,7 @@ const {
   FOIR_CAP,
   MIN_LOAN,
   creditRefusal,
+  creditPolicyFor,
   emiForPrincipal,
   holding,
   money,
@@ -18,6 +19,7 @@ const educationEligibility = (input) => {
 
   const refusal = creditRefusal(input.creditScore, "Indicative education loan");
   if (refusal) return refusal;
+  const credit = creditPolicyFor(input.creditScore);
 
   const roi =
     input.roi !== undefined && Number.isFinite(input.roi) && input.roi >= 0 ? input.roi : product.roi;
@@ -124,6 +126,11 @@ const educationEligibility = (input) => {
           existing,
         }
       : null,
+    credit: {
+      score: Math.round(input.creditScore),
+      band: credit.band,
+      foirCap: credit.foirCap,
+    },
     message: income > 0
       ? `${binding} is the tighter limit, so it sets the estimate: about ${money(loan)} at ${roi}% p.a. over ${tenureText(months)}.`
       : `Scholarships are deducted from the ${money(cost)} course cost, and 90% of the balance that can be borrowed sets the indicative loan of ${money(loan)} over ${tenureText(months)}.`,
