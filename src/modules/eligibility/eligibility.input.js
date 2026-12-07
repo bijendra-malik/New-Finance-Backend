@@ -57,14 +57,13 @@ const PRODUCT_ALIASES = {
   ...SHORT_CODES,
 };
 
-/* Sirf salaried se monthly income; self-employed (business / professional) aur business owner se yearly income. */
 const MONTHLY_INCOME_LABEL = "Monthly income";
-const YEARLY_INCOME_LABEL = "Yearly income";
+const YEARLY_INCOME_LABEL = "Annual income";
 
 /*
 Applications me occupation/employment type sirf teen values hain: "Salaried",
-"Self Employed - Business", "Self Employed - Professional". Website bhi yahi
-bhejti hai; dono self-employed types se yearly income li jaati hai.
+"Self Employed - Business", "Self Employed - Professional". Salaried applicants
+provide monthly income; self-employed applicants provide annual income.
 */
 const YEARLY_OCCUPATIONS = ["self employed business", "self employed professional"];
 const takesYearlyIncome = (occupation) => YEARLY_OCCUPATIONS.includes(normalizeLabel(occupation));
@@ -123,7 +122,39 @@ const CITY_NAMES = {
   "smaller town": "Smaller Town",
 };
 
+const LAP_PROPERTY_TYPES = ["Residential", "Commercial", "Industrial", "Other"];
+const LAP_USAGES = ["self occupied", "rented out"];
+
 const lapCityName = (value) => CITY_NAMES[normalizeLabel(value)] || FORM_DEFAULTS.lapCity;
+const lapPropertyTypeName = (value) =>
+  LAP_PROPERTY_TYPES.find((type) => normalizeLabel(type) === normalizeLabel(value)) || "";
+
+const LAP_SPECIFIC_FIELDS = [
+  "lapPropertyType",
+  "lapPropertyOther",
+  "lapCity",
+  "lapUsage",
+  "lapRent",
+  "lapExistingLoan",
+];
+
+const VEHICLE_SPECIFIC_FIELDS = [
+  "vehicleCompanyName",
+  "vehicleCompany",
+  "vehicleModelNumber",
+  "modelNumber",
+  "vehiclePrice",
+];
+
+const hasLapSpecificDetails = (body = {}) =>
+  LAP_SPECIFIC_FIELDS.some(
+    (field) => body[field] !== undefined && body[field] !== null && text(body[field]) !== "",
+  );
+
+const hasVehicleSpecificDetails = (body = {}) =>
+  VEHICLE_SPECIFIC_FIELDS.some(
+    (field) => body[field] !== undefined && body[field] !== null && text(body[field]) !== "",
+  );
 
 const resolveProduct = (value) => {
   const raw = text(value);
@@ -227,21 +258,13 @@ const normalizeInput = (body = {}, productKey) => {
   const dateOfBirth = parseDateOfBirth(body);
   const age = dateOfBirth ? ageOn(dateOfBirth) : null;
 
-  const lapPropertyType = text(body.lapPropertyType) || FORM_DEFAULTS.lapPropertyType;
+  const lapPropertyTypeInput = text(body.lapPropertyType);
+  const lapPropertyType = lapPropertyTypeName(lapPropertyTypeInput) || FORM_DEFAULTS.lapPropertyType;
   const lapPropertyOther = text(body.lapPropertyOther);
-  /* Site ki usage values: "Self-occupied" / "Rented Out" (capital O) — case-insensitive. */
-  const lapUsage = normalizeLabel(body.lapUsage) === "rented out" ? "Rented Out" : "Self-occupied";
+  const lapUsageInput = normalizeLabel(body.lapUsage);
+  const lapUsage = lapUsageInput === "rented out" ? "Rented Out" : "Self-occupied";
 
-  /*
-  Business loan: saal ki income (yearly income) hi bhejni chahiye. Yearly mile
-  to /12 karke monthly assessed income banti hai; purana monthlyIncome sirf
-  backward compatibility ke liye chalta hai.
-  */
   const isBusinessLoan = Boolean(product && product.key === "business");
-  /*
-  Business loan ke saath-saath self-employed / business owner occupation me bhi
-  saal ki income hi bheji jaati hai, isliye wahan bhi /12 karke monthly banate hain.
-  */
   const usesYearlyIncome = isBusinessLoan || takesYearlyIncome(occupation);
   const annualIncomeInput = num(
     body.annualIncome ??
@@ -251,22 +274,29 @@ const normalizeInput = (body = {}, productKey) => {
   );
   const monthlyIncomeInput = num(body.monthlyIncome ?? body.income);
   const monthlyIncome =
-    usesYearlyIncome && annualIncomeInput > 0 ? annualIncomeInput / 12 : monthlyIncomeInput;
+    usesYearlyIncome ? annualIncomeInput / 12 : monthlyIncomeInput;
+  const tenureMonths = product ? product.maxTenureMonths : 0;
+  const existingEmiInput = body.existingEmi ?? body.emi;
+  const vehicleModelNumberInput = body.vehicleModelNumber ?? body.modelNumber;
+  const vehicleModelNumberProvided = text(vehicleModelNumberInput) !== "";
+  const vehicleModelNumber = num(vehicleModelNumberInput);
 
   const inputs = {
     age: age === null ? 0 : age,
     occupation,
     creditScore: num(body.creditScore),
     monthlyIncome,
-    annualIncome: usesYearlyIncome ? annualIncomeInput || monthlyIncome * 12 : 0,
-    existingEmi: num(body.existingEmi ?? body.emi),
+    annualIncome: usesYearlyIncome ? annualIncomeInput : 0,
+    existingEmi: num(existingEmiInput),
     coApplicantIncome: num(body.coApplicantIncome),
     coApplicantEmi: num(body.coApplicantEmi),
-    tenureMonths: num(body.tenureMonths),
-    roi: num(body.roi),
+    tenureMonths,
+    roi: product ? product.roi : 0,
     shareLtv: withDefault(body, "shareLtv"),
     propertyValue: num(body.propertyValue),
     turnover: num(body.turnover),
+    vehicleCompanyName: text(body.vehicleCompanyName ?? body.vehicleCompany),
+    vehicleModelNumber,
     vehiclePrice: num(body.vehiclePrice),
     lapPropertyType,
     lapPropertyOther,
@@ -326,20 +356,55 @@ const normalizeInput = (body = {}, productKey) => {
     errors.product = `Unknown loan product. Supported: ${PRODUCTS.map((p) => p.label).join(", ")}`;
   }
 
+  if (product && product.key !== "lap" && hasLapSpecificDetails(body)) {
+    errors.product = "LAP property details can only be used with the Loan Against Property calculator";
+  }
+
+  if (product && product.key !== "vehicleLoan" && hasVehicleSpecificDetails(body)) {
+    errors.product = "Vehicle details can only be used with the Vehicle Loan calculator";
+  }
+
+  if (
+    product &&
+    product.key === "vehicleLoan" &&
+    vehicleModelNumberProvided &&
+    (!Number.isInteger(vehicleModelNumber) || vehicleModelNumber <= 0)
+  ) {
+    errors.vehicleModelNumber = "Enter a valid numeric vehicle model number";
+  }
+
+  if (product && product.key === "lap") {
+    if (!lapPropertyTypeInput) {
+      errors.lapPropertyType = "Select the property type";
+    } else if (!lapPropertyTypeName(lapPropertyTypeInput)) {
+      errors.lapPropertyType = "Select a valid LAP property type";
+    }
+
+    const lapCityInput = normalizeLabel(body.lapCity);
+    if (!lapCityInput) {
+      errors.lapCity = "Select the property city category";
+    } else if (!CITY_NAMES[lapCityInput]) {
+      errors.lapCity = "Select a valid property city category";
+    }
+
+    if (!lapUsageInput) {
+      errors.lapUsage = "Select how the property is used";
+    } else if (!LAP_USAGES.includes(lapUsageInput)) {
+      errors.lapUsage = "Select a valid property usage";
+    }
+  }
+
   if (family === "term") {
     if (inputs.monthlyIncome <= 0) {
-      const label = usesYearlyIncome ? YEARLY_INCOME_LABEL : MONTHLY_INCOME_LABEL;
-      /* Yearly income wale occupation me error usi field par lagta hai. */
-      errors[usesYearlyIncome ? "annualIncome" : "monthlyIncome"] = `Enter your ${label.toLowerCase()}`;
+      const incomeField = usesYearlyIncome ? "annualIncome" : "monthlyIncome";
+      const incomeLabel = usesYearlyIncome ? YEARLY_INCOME_LABEL : MONTHLY_INCOME_LABEL;
+      errors[incomeField] = `Enter your ${incomeLabel.toLowerCase()}`;
     }
     if (product.asset && inputs[product.asset.field] <= 0) {
       errors[product.asset.field] = `Enter the ${product.asset.label.toLowerCase()}`;
     }
     if (product.key === "lap" && lapPropertyType === "Other" && !lapPropertyOther) {
       errors.lapPropertyOther = "Name the property type";
-    }
-    if (product.key === "lap" && inputs.lapUsage === "Rented Out" && inputs.lapRent <= 0) {
-      errors.lapRent = "Enter the monthly rent received";
     }
   }
 
@@ -350,8 +415,11 @@ const normalizeInput = (body = {}, productKey) => {
     /* LRD LTV 50%–90% ke beech engine me clamp hota hai, isliye yahan validation nahi. */
   }
 
-  if (family === "education" && inputs.eduFees <= 0) {
-    errors.eduFees = "Enter the course fees";
+  if (family === "education") {
+    if (inputs.eduFees <= 0) errors.eduFees = "Enter the course fees";
+    if (text(existingEmiInput) === "") {
+      errors.existingEmi = "Enter your total existing monthly EMI";
+    }
   }
 
   if (family === "project") {
