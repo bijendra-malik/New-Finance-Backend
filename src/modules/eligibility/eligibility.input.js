@@ -278,8 +278,7 @@ const normalizeInput = (body = {}, productKey) => {
   const tenureMonths = product ? product.maxTenureMonths : 0;
   const existingEmiInput = body.existingEmi ?? body.emi;
   const vehicleModelNumberInput = body.vehicleModelNumber ?? body.modelNumber;
-  const vehicleModelNumberProvided = text(vehicleModelNumberInput) !== "";
-  const vehicleModelNumber = num(vehicleModelNumberInput);
+  const vehicleModelNumber = text(vehicleModelNumberInput);
 
   const inputs = {
     age: age === null ? 0 : age,
@@ -362,15 +361,6 @@ const normalizeInput = (body = {}, productKey) => {
 
   if (product && product.key !== "vehicleLoan" && hasVehicleSpecificDetails(body)) {
     errors.product = "Vehicle details can only be used with the Vehicle Loan calculator";
-  }
-
-  if (
-    product &&
-    product.key === "vehicleLoan" &&
-    vehicleModelNumberProvided &&
-    (!Number.isInteger(vehicleModelNumber) || vehicleModelNumber <= 0)
-  ) {
-    errors.vehicleModelNumber = "Enter a valid numeric vehicle model number";
   }
 
   if (product && product.key === "lap") {
