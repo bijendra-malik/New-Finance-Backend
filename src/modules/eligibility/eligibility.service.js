@@ -346,7 +346,6 @@ const toPublicResult = (view) => {
     const courseCap = caps.find((cap) => cap.key === "cost");
     const courseCost = education.courseCost || 0;
     const scholarships = education.scholarships || 0;
-    const coApplicantIncome = education.coApplicantIncome || 0;
 
     delete result.monthlyIncome;
     result.education = {
@@ -355,7 +354,6 @@ const toPublicResult = (view) => {
       otherEligibleExpenses: education.otherEligibleExpenses || 0,
       scholarships: education.scholarships || 0,
       courseCost,
-      coApplicantIncome,
     };
     result.caps = caps;
     result.binding = view.binding ?? null;
@@ -365,9 +363,7 @@ const toPublicResult = (view) => {
     result.bindingMessage = view.binding
       ? `${view.binding} is the tighter limit, so it sets the estimate.`
       : view.message || "";
-    result.detailsMessage = `Based on ${money(courseCost)} of course cost, less ${money(
-      scholarships,
-    )} of scholarships, and a co-applicant income of ${money(coApplicantIncome)}.`;
+    result.detailsMessage = `Based on ${money(courseCost)} of course cost, less ${money(scholarships)} of scholarships.`;
 
     if (incomeCap && courseCap) {
       result.message =
