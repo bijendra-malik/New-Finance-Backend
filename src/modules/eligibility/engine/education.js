@@ -52,7 +52,7 @@ const educationEligibility = (input) => {
   /* Site: cost less scholarships ka 90% finance hota hai (10% margin). */
   const value = roundTo(Math.max(0, cost - scholarships) * EDUCATION_MARGIN, 1000);
 
-  const income = Math.max(0, input.coApplicantIncome || 0);
+  const income = Math.max(0, input.monthlyIncome || 0);
   const existing = Math.max(0, input.existingEmi || 0);
   const headroom = income > 0 ? Math.max(0, income * FOIR_CAP - existing) : 0;
   const capacity = income > 0 ? roundTo(principalForEmi(headroom, roi, months), 1000) : 0;
