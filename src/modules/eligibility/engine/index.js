@@ -46,7 +46,7 @@ const evaluateProduct = (product, inputs) => {
       hostelCost: inputs.eduHostel,
       otherCost: inputs.eduOther,
       scholarships: inputs.eduScholarship,
-      coApplicantIncome: inputs.monthlyIncome,
+      coApplicantIncome: inputs.coApplicantIncome,
       existingEmi: inputs.existingEmi,
       creditScore: inputs.creditScore,
     });
