@@ -66,6 +66,7 @@ describe("Education Loan eligibility", () => {
     expect(response.bindingMessage).toBe(
       "Loan supported by the course cost is the tighter limit, so it sets the estimate.",
     );
+    expect(response.creditBand).toBe("750 and above, excellent");
     expect(response.detailsMessage).not.toContain("co-applicant");
   });
 
