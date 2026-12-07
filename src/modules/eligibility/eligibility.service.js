@@ -10,6 +10,7 @@ const {
   RENTAL_HAIRCUT,
   assetLtvFor,
   commercialLtvFor,
+  money,
 } = require("./engine/core");
 const { nextEligibilityCheckNo } = require("../../utils/sequence");
 
@@ -162,9 +163,29 @@ const compact = (view) => {
 const toCheckView = (doc) => {
   const item = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
   const outcome = item.outcome || {};
+  const inputs = item.inputs || {};
   const caps = Array.isArray(item.caps)
     ? item.caps.map((cap) => ({ key: cap.key || "", label: cap.label || "", value: cap.value || 0 }))
     : [];
+  const vehicle =
+    item.productKey === "vehicleLoan"
+      ? {
+          companyName: text(inputs.vehicleCompanyName),
+          modelNumber: inputs.vehicleModelNumber || null,
+          price: inputs.vehiclePrice || 0,
+        }
+      : null;
+  const education =
+    item.productKey === "educationLoan"
+      ? {
+          courseFees: inputs.eduFees || 0,
+          hostelAndLivingCosts: inputs.eduHostel || 0,
+          otherEligibleExpenses: inputs.eduOther || 0,
+          scholarships: inputs.eduScholarship || 0,
+          courseCost: (inputs.eduFees || 0) + (inputs.eduHostel || 0) + (inputs.eduOther || 0),
+          coApplicantIncome: inputs.coApplicantIncome || 0,
+        }
+      : null;
 
   return compact({
     id: String(item._id || item.id || ""),
@@ -191,6 +212,8 @@ const toCheckView = (doc) => {
     property: propertyView(item),
     commercial: commercialView(item),
     home: homeView(item),
+    vehicle,
+    education,
     existingEmi: item.existingEmi || 0,
     creditScore: item.creditScore || 0,
     netIncome: item.netIncome || 0,
@@ -233,7 +256,7 @@ const toCheckView = (doc) => {
   });
 };
 
-/* Website card fields only; Home Loan also returns the co-applicant inputs. */
+/* Website card fields plus the secured-property breakdown used by the UI. */
 const toPublicResult = (view) => {
   const { monthly } = view;
   const eligible = Boolean(view.eligible);
@@ -261,6 +284,8 @@ const toPublicResult = (view) => {
 
     roi: view.roi ?? null,
     tenureMonths: view.tenureMonths ?? null,
+    tenureYears:
+      view.tenureMonths > 0 ? Math.round((view.tenureMonths / 12) * 100) / 100 : null,
 
     /* "Based on ₹90,000 monthly net income, ₹0 of EMIs and a credit score of 700." */
     monthlyIncome: view.monthlyIncome ?? 0,
@@ -268,10 +293,85 @@ const toPublicResult = (view) => {
     creditScore: view.creditScore ?? 0,
   };
 
-  if (view.productKey === "home") {
-    const home = view.home || {};
-    result.coApplicantIncome = home.coApplicantIncome || 0;
-    result.coApplicantEmi = home.coApplicantEmi || 0;
+  if (view.productKey === "home" || view.productKey === "lap") {
+    const securedProperty = view.productKey === "home" ? view.home || {} : view.property || {};
+    result.coApplicantIncome = securedProperty.coApplicantIncome || 0;
+    result.coApplicantEmi = securedProperty.coApplicantEmi || 0;
+    if (view.annualIncome > 0) result.annualIncome = view.annualIncome;
+    result.caps = view.caps || [];
+    result.binding = view.binding ?? null;
+
+    const credit = view.productData && view.productData.credit;
+    result.creditBand = (credit && credit.band) || null;
+    result.reason = view.reason ?? null;
+    if (view.productKey === "lap") result.property = securedProperty;
+
+    const incomeCap = result.caps.find((cap) => cap.key === "foir");
+    const propertyCap = result.caps.find((cap) => cap.key === "asset");
+    if (incomeCap && propertyCap) {
+      const incomeAmount = money(incomeCap.value);
+      const propertyAmount = money(propertyCap.value);
+      const loanAmount = money(view.headline || 0);
+      result.message =
+        incomeCap.value <= propertyCap.value
+          ? `Your income can repay ${incomeAmount}, while the property supports ${propertyAmount}. A bank or NBFC may lend up to the lower figure — ${loanAmount}.`
+          : `Your income can repay ${incomeAmount}, but the security you offer supports only ${propertyAmount}. A bank or NBFC may lend up to the lower figure — ${loanAmount}.`;
+    } else {
+      result.message = view.message || "";
+    }
+  }
+
+  if (view.productKey === "vehicleLoan") {
+    result.vehicle = view.vehicle || { companyName: "", modelNumber: null, price: 0 };
+    result.caps = view.caps || [];
+    result.binding = view.binding ?? null;
+    const credit = view.productData && view.productData.credit;
+    result.creditBand = (credit && credit.band) || null;
+    result.message = view.message || "";
+  }
+
+  if (view.productKey === "educationLoan") {
+    const education = view.education || {};
+    const caps = view.caps || [];
+    const incomeCap = caps.find((cap) => cap.key === "foir");
+    const courseCap = caps.find((cap) => cap.key === "cost");
+    const courseCost = education.courseCost || 0;
+    const scholarships = education.scholarships || 0;
+    const coApplicantIncome = education.coApplicantIncome || 0;
+
+    delete result.monthlyIncome;
+    result.education = {
+      courseFees: education.courseFees || 0,
+      hostelAndLivingCosts: education.hostelAndLivingCosts || 0,
+      otherEligibleExpenses: education.otherEligibleExpenses || 0,
+      scholarships: education.scholarships || 0,
+      courseCost,
+      coApplicantIncome,
+    };
+    result.caps = caps;
+    result.binding = view.binding ?? null;
+    result.creditBand =
+      (view.productData && view.productData.credit && view.productData.credit.band) || null;
+    result.reason = view.reason ?? null;
+    result.bindingMessage = view.binding
+      ? `${view.binding} is the tighter limit, so it sets the estimate.`
+      : view.message || "";
+    result.detailsMessage = `Based on ${money(courseCost)} of course cost, less ${money(
+      scholarships,
+    )} of scholarships, and a co-applicant income of ${money(coApplicantIncome)}.`;
+
+    if (incomeCap && courseCap) {
+      result.message =
+        incomeCap.value <= courseCap.value
+          ? `Your income can repay ${money(incomeCap.value)}, while the course cost supports ${money(
+              courseCap.value,
+            )}. A bank or NBFC may lend up to the lower figure — ${money(view.headline || 0)}.`
+          : `Your income can repay ${money(incomeCap.value)}, but the course cost supports only ${money(
+              courseCap.value,
+            )}. A bank or NBFC may lend up to the lower figure — ${money(view.headline || 0)}.`;
+    } else {
+      result.message = view.message || "";
+    }
   }
 
   /* The public card needs the reason and message on rejection, not suggestions. */
