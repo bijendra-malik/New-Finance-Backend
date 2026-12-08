@@ -11,6 +11,7 @@ const {
   assetLtvFor,
   commercialLtvFor,
   money,
+  roundTo,
 } = require("./engine/core");
 const { nextEligibilityCheckNo } = require("../../utils/sequence");
 
@@ -100,12 +101,25 @@ const commercialView = (item) => {
   if (item.family !== "commercial" && item.productKey !== "commercialPurchase") return null;
 
   const inputs = item.inputs || {};
+  const propertyValue = Number(inputs.propertyValue) || 0;
+  const ltv = commercialLtvFor(Number(inputs.commercialLtv));
+  const propertyCap = Array.isArray(item.caps)
+    ? item.caps.find((cap) => cap.key === "asset")
+    : null;
+  const propertyLoanAmount = propertyCap
+    ? Number(propertyCap.value) || 0
+    : roundTo(propertyValue * ltv, 1000);
+  const monthlyRent = Number(inputs.commercialRent) || 0;
 
   return {
-    propertyValue: Number(inputs.propertyValue) || 0,
-    ltvPercent: Math.round(commercialLtvFor(Number(inputs.commercialLtv)) * 100),
-    monthlyRent: Number(inputs.commercialRent) || 0,
+    propertyValue,
+    ltvPercent: Math.round(ltv * 100),
+    propertyLoanAmount,
+    downPayment: Math.max(0, propertyValue - propertyLoanAmount),
+    monthlyRent,
+    rentCounted: Math.round(monthlyRent * RENTAL_HAIRCUT),
     coApplicantIncome: Number(inputs.commercialCoApplicant) || 0,
+    coApplicantEmi: Number(inputs.coApplicantEmi) || 0,
   };
 };
 
@@ -351,6 +365,44 @@ const toPublicResult = (view) => {
     const credit = view.productData && view.productData.credit;
     result.creditBand = (credit && credit.band) || null;
     result.message = view.message || "";
+  }
+
+  if (view.productKey === "commercialPurchase") {
+    const commercial = view.commercial || {};
+    const caps = view.caps || [];
+    const assetCap = caps.find((cap) => cap.key === "asset");
+    const incomeCap = caps.find((cap) => cap.key === "foir");
+    result.commercial = {
+      propertyValue: commercial.propertyValue || 0,
+      ltvPercent: commercial.ltvPercent || 0,
+      propertyLoanAmount: commercial.propertyLoanAmount || 0,
+      downPayment: commercial.downPayment || 0,
+      monthlyRent: commercial.monthlyRent || 0,
+      rentCounted: commercial.rentCounted || 0,
+    };
+    result.downPayment = commercial.downPayment || 0;
+    result.coApplicantIncome = commercial.coApplicantIncome || 0;
+    result.coApplicantEmi = commercial.coApplicantEmi || 0;
+    result.caps = caps;
+    result.binding = view.binding ?? null;
+    result.bindingMessage = "You get the lowest of these — the smallest figure becomes your estimate.";
+    result.detailsMessage = view.message || "";
+    result.reason = view.reason ?? null;
+
+    if (assetCap && incomeCap) {
+      const propertyAmount = money(assetCap.value);
+      const incomeAmount = money(incomeCap.value);
+      const loanAmount = money(view.headline || 0);
+      const incomeSource = commercial.monthlyRent > 0
+        ? "Your income and the rent together"
+        : "Your income";
+      result.message =
+        incomeCap.value <= assetCap.value
+          ? `${incomeSource} can repay ${incomeAmount}, while the property supports ${propertyAmount}. A bank or NBFC may lend up to the lower figure — ${loanAmount}.`
+          : `${incomeSource} can repay ${incomeAmount}, but the security you offer supports only ${propertyAmount}. A bank or NBFC may lend up to the lower figure — ${loanAmount}.`;
+    } else {
+      result.message = view.message || "";
+    }
   }
 
   if (view.productKey === "projectLoan") {
@@ -671,6 +723,7 @@ const eligibilityCheckStats = async () => {
 
 module.exports = {
   rateCard,
+  toCheckView,
   toPublicResult,
   createEligibilityCheck,
   getEligibilityCheck,
