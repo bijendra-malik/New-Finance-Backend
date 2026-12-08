@@ -10,6 +10,7 @@ const {
   RENTAL_HAIRCUT,
   assetLtvFor,
   commercialLtvFor,
+  creditPolicyFor,
   money,
   roundTo,
 } = require("./engine/core");
@@ -350,6 +351,10 @@ const toPublicResult = (view) => {
     monthlyIncome: view.monthlyIncome ?? 0,
     existingEmi: view.existingEmi ?? 0,
     creditScore: view.creditScore ?? 0,
+    creditBand:
+      (view.productData && view.productData.credit && view.productData.credit.band) ||
+      (creditPolicyFor(Number(view.creditScore)) || {}).band ||
+      null,
   };
 
   if (view.productKey === "home" || view.productKey === "lap") {
@@ -360,8 +365,6 @@ const toPublicResult = (view) => {
     result.caps = view.caps || [];
     result.binding = view.binding ?? null;
 
-    const credit = view.productData && view.productData.credit;
-    result.creditBand = (credit && credit.band) || null;
     result.reason = view.reason ?? null;
     if (view.productKey === "lap") result.property = securedProperty;
 
@@ -391,8 +394,6 @@ const toPublicResult = (view) => {
     result.coApplicantEmi = vehicle.coApplicantEmi || 0;
     result.caps = view.caps || [];
     result.binding = view.binding ?? null;
-    const credit = view.productData && view.productData.credit;
-    result.creditBand = (credit && credit.band) || null;
     result.message = view.message || "";
   }
 
@@ -511,8 +512,6 @@ const toPublicResult = (view) => {
     };
     result.caps = caps;
     result.binding = view.binding ?? null;
-    result.creditBand =
-      (view.productData && view.productData.credit && view.productData.credit.band) || null;
     result.reason = view.reason ?? null;
     result.bindingMessage = view.binding
       ? `${view.binding} is the tighter limit, so it sets the estimate.`
