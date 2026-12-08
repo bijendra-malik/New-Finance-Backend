@@ -56,6 +56,7 @@ describe("Lease Rental Discounting eligibility", () => {
     expect(outcome.lease.propertyLimit).toBe(14000000);
     expect(response.headline).toBe(14000000);
     expect(response.monthly).toBe(188909);
+    expect(response.creditBand).toBe("750 and above, excellent");
     expect(response.lease).toEqual({
       monthlyRent: 10000000,
       annualRent: 120000000,
