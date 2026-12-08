@@ -27,6 +27,8 @@ const shareEligibility = (input) => {
   const value = Math.max(0, input.marketValue);
   const ltv = Math.min(0.6, Math.max(0.2, (input.ltvPct !== undefined ? input.ltvPct : SHARE_LTV * 100) / 100));
   const existingExposure = Math.max(0, input.existingExposure || 0);
+  const grossAssetLimit = roundTo(value * ltv, 1000);
+  const availableAssetLimit = roundTo(Math.max(0, grossAssetLimit - existingExposure), 1000);
 
   if (value <= 0) {
     return holding(
@@ -38,7 +40,7 @@ const shareEligibility = (input) => {
   }
 
   const caps = [
-    { key: "asset", label: "Loan supported by the pledged shares", value: roundTo(value * ltv, 1000) },
+    { key: "asset", label: "Loan supported by the pledged shares", value: availableAssetLimit },
   ];
 
   if (income > 0) {
@@ -47,11 +49,18 @@ const shareEligibility = (input) => {
     if (capacity > 0) caps.push({ key: "foir", label: "Repayment capacity", value: capacity });
   }
 
-  const grossLoan = Math.min(...caps.map((cap) => cap.value));
-  const loan = Math.max(0, grossLoan - existingExposure);
+  const loan = Math.min(...caps.map((cap) => cap.value));
   const binding = caps.reduce((lowest, cap) => (cap.value < lowest.value ? cap : lowest)).label;
   const emi = emiForPrincipal(loan, roi, months);
-  const share = { value, ltv, gross: grossLoan, existingExposure };
+  const share = {
+    value,
+    ltv,
+    gross: grossAssetLimit,
+    available: availableAssetLimit,
+    existingExposure,
+  };
+  const assetCap = caps.find((cap) => cap.key === "asset");
+  const repaymentCap = caps.find((cap) => cap.key === "foir");
 
   if (existing > 0 && income <= 0) {
     return holding(
@@ -103,7 +112,19 @@ const shareEligibility = (input) => {
     foir: income > 0
       ? { used: (existing + emi) / income, headroom: Math.max(0, income * FOIR_CAP - existing - emi), income, existing }
       : null,
-    message: `Shares worth ${money(value)} at a ${Math.round(ltv * 100)}% LTV support ${money(grossLoan)}${existingExposure > 0 ? `, and ${money(loan)} after netting the ${money(existingExposure)} already drawn` : ""}, repayable over ${tenureText(months)}.`,
+    message: repaymentCap
+      ? `Shares worth ${money(value)} at a ${Math.round(
+          ltv * 100,
+        )}% LTV support ${money(grossAssetLimit)}; after netting ${money(
+          existingExposure,
+        )} already drawn, the share-backed limit is ${money(
+          assetCap.value,
+        )}. Repayment capacity supports ${money(repaymentCap.value)}, so the lower limit sets the loan at ${money(loan)} over ${tenureText(months)}.`
+      : `Shares worth ${money(value)} at a ${Math.round(
+          ltv * 100,
+        )}% LTV support ${money(grossAssetLimit)}; after netting ${money(
+          existingExposure,
+        )} already drawn, the share-backed loan limit is ${money(assetCap.value)} over ${tenureText(months)}.`,
     suggestions: [],
     reasonCode: null,
     share,
