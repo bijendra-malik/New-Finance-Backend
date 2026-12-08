@@ -215,6 +215,34 @@ const toCheckView = (doc) => {
           dscr: Number(outcome.dscr) || Number(inputs.projectDscr) || 1.25,
         }
       : null;
+  const leaseSnapshot = outcome.lease || (item.productData && item.productData.lease) || {};
+  const leaseCaps = Array.isArray(item.caps) ? item.caps : [];
+  const lease =
+    item.productKey === "leaseRentalDiscounting"
+      ? {
+          monthlyRent: Number(inputs.lrdRent) || Number(leaseSnapshot.rent) || 0,
+          annualRent: Number(leaseSnapshot.annualRent) || 0,
+          remainingLeaseMonths:
+            Number(leaseSnapshot.leaseMonths) || Math.round((Number(inputs.lrdLeaseYears) || 0) * 12),
+          remainingLeaseYears: Number(inputs.lrdLeaseYears) || 0,
+          propertyValue: Number(inputs.lrdPropertyValue) || Number(leaseSnapshot.propertyValue) || 0,
+          ltvPercent: Math.round(
+            (Number(leaseSnapshot.ltv) || (Number(inputs.lrdLtv) || 70) / 100) * 100,
+          ),
+          deductionPercent: Number(inputs.lrdDeduction) || 10,
+          coveragePercent: Number(inputs.lrdCoverage) || 70,
+          netMonthlyRent: Number(leaseSnapshot.netRent) || 0,
+          supportedEmi: Number(leaseSnapshot.supportedEmi) || 0,
+          rentalLimit:
+            Number(leaseCaps.find((cap) => cap.key === "lease")?.value) ||
+            Number(leaseSnapshot.rentalLimit) ||
+            0,
+          propertyLimit:
+            Number(leaseCaps.find((cap) => cap.key === "asset")?.value) ||
+            Number(leaseSnapshot.propertyLimit) ||
+            0,
+        }
+      : null;
 
   return compact({
     id: String(item._id || item.id || ""),
@@ -244,6 +272,7 @@ const toCheckView = (doc) => {
     vehicle,
     education,
     project,
+    lease,
     existingEmi: item.existingEmi || 0,
     creditScore: item.creditScore || 0,
     netIncome: item.netIncome || 0,
@@ -431,6 +460,37 @@ const toPublicResult = (view) => {
             project.monthlyCashFlow,
           )} a month supports ${money(dscrCap.value)} at a ${project.dscr}× DSCR, and the lower of the two sets the loan.`
         : view.message || "";
+  }
+
+  if (view.productKey === "leaseRentalDiscounting") {
+    const lease = view.lease || {};
+    delete result.monthlyIncome;
+    delete result.existingEmi;
+    result.lease = {
+      monthlyRent: lease.monthlyRent || 0,
+      annualRent: lease.annualRent || 0,
+      remainingLeaseMonths: lease.remainingLeaseMonths || 0,
+      remainingLeaseYears: lease.remainingLeaseYears || 0,
+      propertyValue: lease.propertyValue || 0,
+      ltvPercent: lease.ltvPercent || 0,
+      deductionPercent: lease.deductionPercent || 0,
+      coveragePercent: lease.coveragePercent || 0,
+      netMonthlyRent: lease.netMonthlyRent || 0,
+      supportedEmi: lease.supportedEmi || 0,
+      rentalLimit: lease.rentalLimit || 0,
+      propertyLimit: lease.propertyLimit || 0,
+    };
+    result.caps = view.caps || [];
+    result.binding = view.binding ?? null;
+    result.bindingMessage = view.binding
+      ? "You get the lowest of these — the smallest figure becomes your estimate."
+      : view.message || "";
+    result.detailsMessage = `Based on ${money(lease.monthlyRent || 0)} of monthly rent, ${
+      lease.remainingLeaseYears || 0
+    } years of lease left and a property valued at ${money(lease.propertyValue || 0)}.`;
+    result.disclaimer =
+      "Loan eligibility shown is indicative and subject to property valuation, tenant profile, lease documentation, lender policies, credit assessment and final approval. Actual loan amount may vary.";
+    result.message = view.message || "";
   }
 
   if (view.productKey === "educationLoan") {
