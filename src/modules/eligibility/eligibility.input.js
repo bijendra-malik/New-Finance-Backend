@@ -477,8 +477,12 @@ const normalizeInput = (body = {}, productKey) => {
     errors.creditScore = "Credit scores run from 300 to 900";
   }
 
-  if (family === "share" && inputs.shareValue <= 0) {
-    errors.shareValue = "Enter the market value of the shares";
+  if (family === "share") {
+    if (inputs.shareValue <= 0) errors.shareValue = "Enter the market value of the shares";
+    if (inputs.monthlyIncome <= 0) errors.monthlyIncome = "Enter your monthly income";
+    if (text(existingEmiInput) === "") {
+      errors.existingEmi = "Enter your total existing monthly EMI";
+    }
   }
 
   if (!rawDob && !dobParts) {
