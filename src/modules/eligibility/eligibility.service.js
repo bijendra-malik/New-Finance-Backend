@@ -110,13 +110,14 @@ const commercialView = (item) => {
   const propertyLoanAmount = propertyCap
     ? Number(propertyCap.value) || 0
     : roundTo(propertyValue * ltv, 1000);
+  const estimatedLoan = Number(item.headline) || Number(item.maxLoanAmount) || 0;
   const monthlyRent = Number(inputs.commercialRent) || 0;
 
   return {
     propertyValue,
     ltvPercent: Math.round(ltv * 100),
     propertyLoanAmount,
-    downPayment: Math.max(0, propertyValue - propertyLoanAmount),
+    downPayment: Math.max(0, propertyValue - estimatedLoan),
     monthlyRent,
     rentCounted: Math.round(monthlyRent * RENTAL_HAIRCUT),
     coApplicantIncome: Number(inputs.commercialCoApplicant) || 0,
