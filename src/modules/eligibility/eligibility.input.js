@@ -140,9 +140,7 @@ const LAP_SPECIFIC_FIELDS = [
 
 const VEHICLE_SPECIFIC_FIELDS = [
   "vehicleCompanyName",
-  "vehicleCompany",
   "vehicleModelNumber",
-  "modelNumber",
   "vehiclePrice",
 ];
 
@@ -277,8 +275,7 @@ const normalizeInput = (body = {}, productKey) => {
     usesYearlyIncome ? annualIncomeInput / 12 : monthlyIncomeInput;
   const tenureMonths = product ? product.maxTenureMonths : 0;
   const existingEmiInput = body.existingEmi ?? body.emi;
-  const vehicleModelNumberInput = body.vehicleModelNumber ?? body.modelNumber;
-  const vehicleModelNumber = text(vehicleModelNumberInput);
+  const vehicleModelNumber = text(body.vehicleModelNumber);
 
   const inputs = {
     age: age === null ? 0 : age,
@@ -294,7 +291,7 @@ const normalizeInput = (body = {}, productKey) => {
     shareLtv: withDefault(body, "shareLtv"),
     propertyValue: num(body.propertyValue),
     turnover: num(body.turnover),
-    vehicleCompanyName: text(body.vehicleCompanyName ?? body.vehicleCompany),
+    vehicleCompanyName: text(body.vehicleCompanyName),
     vehicleModelNumber,
     vehiclePrice: num(body.vehiclePrice),
     lapPropertyType,
@@ -395,6 +392,10 @@ const normalizeInput = (body = {}, productKey) => {
     }
     if (product.key === "lap" && lapPropertyType === "Other" && !lapPropertyOther) {
       errors.lapPropertyOther = "Name the property type";
+    }
+    if (product.key === "vehicleLoan") {
+      if (!inputs.vehicleCompanyName) errors.vehicleCompanyName = "Enter the vehicle company name";
+      if (!inputs.vehicleModelNumber) errors.vehicleModelNumber = "Enter the vehicle model number";
     }
   }
 
