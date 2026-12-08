@@ -46,6 +46,8 @@ const goldEligibility = (input) => {
 
   const loan = Math.min(...caps.map((cap) => cap.value));
   const binding = caps.reduce((lowest, cap) => (cap.value < lowest.value ? cap : lowest)).label;
+  const goldCap = caps.find((cap) => cap.key === "gold");
+  const repaymentCap = caps.find((cap) => cap.key === "foir");
   const emi = emiForPrincipal(loan, roi, months);
   const foir = income > 0
     ? { used: (existing + emi) / income, headroom: Math.max(0, income * FOIR_CAP - existing - emi), income, existing }
@@ -97,7 +99,15 @@ const goldEligibility = (input) => {
     caps,
     binding,
     foir,
-    message: `${Math.round(netWeight)} g of gold values at ${money(value)}; RBI's ${Math.round(ltv * 100)}% LTV allows ${money(loan)}.`,
+    message: repaymentCap
+      ? `${Math.round(netWeight)} g of gold values at ${money(value)}; ${Math.round(
+          ltv * 100,
+        )}% LTV supports ${money(goldCap.value)}, while repayment capacity supports ${money(
+          repaymentCap.value,
+        )}. The lower figure sets the indicative loan of ${money(loan)}.`
+      : `${Math.round(netWeight)} g of gold values at ${money(value)}; ${Math.round(
+          ltv * 100,
+        )}% LTV supports ${money(goldCap.value)}.`,
     suggestions: [],
     reasonCode: null,
     gold: { value, ltv, netWeight },
