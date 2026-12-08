@@ -24,11 +24,98 @@ describe("Vehicle Loan eligibility inputs", () => {
       { ...vehicleApplication, vehicleModelNumber: 12345 },
       "vehicleLoan",
     );
+    const alphanumericModel = normalizeInput(
+      { ...vehicleApplication, vehicleModelNumber: "Swift VXi 2024" },
+      "vehicleLoan",
+    );
 
     expect(result.inputs.vehicleCompanyName).toBe("Honda");
     expect(result.inputs.vehicleModelNumber).toBe("Swift VXi");
     expect(numericModel.inputs.vehicleModelNumber).toBe("12345");
+    expect(alphanumericModel.inputs.vehicleModelNumber).toBe("Swift VXi 2024");
     expect(result.inputs.vehiclePrice).toBe(1500000);
+  });
+
+  it("allows numeric or alphabetic model values through eligibility calculation", () => {
+    for (const vehicleModelNumber of [12345, "Swift VXi"]) {
+      const normalized = normalizeInput(
+        { ...vehicleApplication, vehicleModelNumber },
+        "vehicleLoan",
+      );
+      const outcome = evaluate(normalized.product, normalized.inputs);
+
+      expect(outcome.eligible).toBe(true);
+      expect(outcome.headline).toBeGreaterThan(0);
+    }
+  });
+
+  it("accepts vehicleCompanyName and vehicleModelNumber with a numeric model", () => {
+    const body = {
+      occupation: "Salaried",
+      monthlyIncome: 100000,
+      existingEmi: 0,
+      vehiclePrice: 1000000,
+      vehicleCompanyName: "Tata Nexon",
+      vehicleModelNumber: 123,
+      fullName: "TV",
+      mobile: "7065119000",
+      email: "tv@example.com",
+      dob: "2002-10-11",
+      creditScore: 780,
+      authorized: true,
+    };
+    const normalized = normalizeInput(body, "vehicleLoan");
+    const outcome = evaluate(normalized.product, normalized.inputs);
+
+    expect(normalized.inputs.vehicleCompanyName).toBe("Tata Nexon");
+    expect(normalized.inputs.vehicleModelNumber).toBe("123");
+    expect(outcome.eligible).toBe(true);
+    expect(outcome.headline).toBe(900000);
+    expect(outcome.monthly).toBe(18465);
+
+    const check = eligibilityService.toCheckView({
+      _id: "vehicle-check",
+      productCode: "vehicle_loan",
+      productKey: "vehicleLoan",
+      productLabel: "Vehicle Loan",
+      family: "term",
+      name: normalized.applicant.fullName,
+      mobile: normalized.applicant.mobile,
+      email: normalized.applicant.email,
+      dateOfBirth: normalized.applicant.dateOfBirth,
+      age: normalized.applicant.age,
+      monthlyIncome: normalized.inputs.monthlyIncome,
+      existingEmi: normalized.inputs.existingEmi,
+      creditScore: normalized.inputs.creditScore,
+      roi: outcome.roi,
+      tenureMonths: outcome.months,
+      maxLoanAmount: outcome.headline,
+      headline: outcome.headline,
+      monthly: outcome.monthly,
+      eligible: outcome.eligible,
+      message: outcome.message,
+      binding: outcome.binding,
+      caps: outcome.caps,
+      inputs: normalized.inputs,
+      outcome,
+      productData: { credit: outcome.credit },
+    });
+    const response = eligibilityService.toPublicResult(check);
+
+    expect(response.vehicle).toEqual({
+      companyName: "Tata Nexon",
+      modelNumber: "123",
+      price: 1000000,
+    });
+  });
+
+  it("requires both canonical vehicle company and model fields", () => {
+    expect(() =>
+      normalizeInput(
+        { ...vehicleApplication, vehicleCompanyName: "", vehicleModelNumber: "" },
+        "vehicleLoan",
+      ),
+    ).toThrow("Enter the vehicle company name");
   });
 
   it("uses annual net profit when the vehicle applicant is self-employed", () => {
@@ -78,8 +165,8 @@ describe("Vehicle Loan eligibility inputs", () => {
       existingEmi: 15000,
       creditScore: 750,
       vehicle: {
-        companyName: "Honda",
-        modelNumber: "Swift VXi",
+        companyName: "Tata Nexon 2025",
+        modelNumber: "123 VXi",
         price: 1500000,
         coApplicantIncome: 50000,
         coApplicantEmi: 5000,
@@ -91,8 +178,8 @@ describe("Vehicle Loan eligibility inputs", () => {
     });
 
     expect(result.vehicle).toEqual({
-      companyName: "Honda",
-      modelNumber: "Swift VXi",
+      companyName: "Tata Nexon 2025",
+      modelNumber: "123 VXi",
       price: 1500000,
     });
     expect(result.coApplicantIncome).toBe(50000);
