@@ -84,4 +84,46 @@ describe("Commercial Purchase eligibility", () => {
     expect(response.message).toContain("supports only ₹90,00,000");
     expect(response.detailsMessage).toContain("The property supports ₹90,00,000 as security");
   });
+
+  it("calculates down payment from the final loan estimate, not the property LTV cap", () => {
+    const normalized = normalizeInput(
+      {
+        ...commercialApplication,
+        propertyValue: 50000000,
+        commercialRent: 100000,
+        monthlyIncome: 150000,
+        existingEmi: 20000,
+        commercialCoApplicant: 50000,
+        coApplicantEmi: 0,
+        creditScore: 780,
+      },
+      "commercialPurchase",
+    );
+    const outcome = evaluate(normalized.product, normalized.inputs);
+    const check = eligibilityService.toCheckView({
+      productKey: normalized.product.key,
+      productCode: normalized.legacyCode,
+      productLabel: normalized.product.label,
+      family: normalized.product.family,
+      inputs: normalized.inputs,
+      caps: outcome.caps,
+      outcome,
+      headline: outcome.headline,
+      maxLoanAmount: outcome.headline,
+      monthly: outcome.monthly,
+      monthlyLabel: outcome.monthlyLabel,
+      roi: outcome.roi,
+      tenureMonths: outcome.months,
+      eligible: outcome.eligible,
+      creditScore: normalized.inputs.creditScore,
+      binding: outcome.binding,
+      message: outcome.message,
+    });
+    const response = eligibilityService.toPublicResult(check);
+
+    expect(outcome.headline).toBe(12023000);
+    expect(response.commercial.propertyLoanAmount).toBe(45000000);
+    expect(response.commercial.downPayment).toBe(37977000);
+    expect(response.downPayment).toBe(37977000);
+  });
 });
