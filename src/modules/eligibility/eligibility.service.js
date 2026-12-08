@@ -235,6 +235,29 @@ const toCheckView = (doc) => {
             loanSupportedByGold: Number(goldCap && goldCap.value) || 0,
           }
         : null;
+  const shareSnapshot = outcome.share || (item.productData && item.productData.share) || {};
+  const shareCaps = Array.isArray(item.caps) ? item.caps : [];
+  const shareMarketValue = Number(inputs.shareValue) || Number(shareSnapshot.value) || 0;
+  const shareLtv =
+    Number(shareSnapshot.ltv) || (Number(inputs.shareLtv) || 60) / 100;
+  const shareAssetCap = shareCaps.find((cap) => cap.key === "asset");
+  const share =
+    item.productKey === "loanAgainstShares"
+    ? {
+        marketValue: shareMarketValue,
+        ltvPercent: Math.round(shareLtv * 100),
+        grossLtvLimit:
+          Number(shareSnapshot.gross) || roundTo(shareMarketValue * shareLtv, 1000),
+        existingLoanAgainstShares:
+          Number(inputs.shareExposure) || Number(shareSnapshot.existingExposure) || 0,
+        loanSupportedByShares:
+          Number(shareAssetCap && shareAssetCap.value) ||
+          Number(shareSnapshot.available) ||
+          0,
+        repaymentLimit:
+          Number(shareCaps.find((cap) => cap.key === "foir")?.value) || 0,
+      }
+    : null;
   const leaseSnapshot = outcome.lease || (item.productData && item.productData.lease) || {};
   const leaseCaps = Array.isArray(item.caps) ? item.caps : [];
   const lease =
@@ -293,6 +316,7 @@ const toCheckView = (doc) => {
     education,
     project,
     gold,
+    share,
     lease,
     existingEmi: item.existingEmi || 0,
     creditScore: item.creditScore || 0,
@@ -433,6 +457,26 @@ const toPublicResult = (view) => {
     result.detailsMessage = `${gold.weightGrams || 0} g of ${
       gold.purityCarat || 22
     }K gold valued at ${money(gold.goldValue || 0)} (${money(gold.ratePerGram || 0)} per gram).`;
+    result.message = view.message || "";
+  }
+
+  if (view.productKey === "loanAgainstShares") {
+    const share = view.share || {};
+    result.share = {
+      marketValue: share.marketValue || 0,
+      ltvPercent: share.ltvPercent || 0,
+      grossLtvLimit: share.grossLtvLimit || 0,
+      existingLoanAgainstShares: share.existingLoanAgainstShares || 0,
+      loanSupportedByShares: share.loanSupportedByShares || 0,
+      repaymentLimit: share.repaymentLimit || 0,
+    };
+    result.caps = view.caps || [];
+    result.binding = view.binding ?? null;
+    result.detailsMessage = `Based on shares valued at ${money(
+      share.marketValue || 0,
+    )} with a ${share.ltvPercent || 0}% LTV, after accounting for ${money(
+      share.existingLoanAgainstShares || 0,
+    )} already drawn against them.`;
     result.message = view.message || "";
   }
 
