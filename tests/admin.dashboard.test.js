@@ -154,4 +154,42 @@ describe("customer-only admin dashboard", () => {
     expect(userCount).not.toHaveBeenCalled();
     expect(franchiseCount).not.toHaveBeenCalled();
   });
+
+  it("does not query customer or franchise feeds for a loan-only admin", async () => {
+    const emptyQuery = () => ({
+      sort: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      select: jest.fn().mockResolvedValue([]),
+    });
+    const customerCount = jest.spyOn(User, "countDocuments");
+    const customerFind = jest.spyOn(User, "find").mockImplementation(emptyQuery);
+    const franchiseFind = jest.spyOn(Franchise, "find").mockImplementation(emptyQuery);
+
+    for (const Model of new Set(Object.values(MODELS))) {
+      jest.spyOn(Model, "countDocuments").mockResolvedValue(0);
+      jest.spyOn(Model, "aggregate").mockResolvedValue([]);
+      jest.spyOn(Model, "find").mockImplementation(emptyQuery);
+    }
+
+    const req = {
+      admin: {
+        role: "Admin",
+        moduleAccess: [],
+        loanAccess: ["personal-loan"],
+      },
+    };
+    const res = { json: jest.fn() };
+    const next = jest.fn();
+
+    await dashboardController.stats(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(customerCount).not.toHaveBeenCalled();
+    expect(customerFind).not.toHaveBeenCalled();
+    expect(franchiseFind).not.toHaveBeenCalled();
+
+    const stats = res.json.mock.calls[0][0].stats;
+    expect(stats).not.toHaveProperty("totalCustomers");
+    expect(stats.recentUpdates).toEqual([]);
+  });
 });
