@@ -8,6 +8,7 @@ const {
   FOIR_CAP,
   PRODUCTS,
   RENTAL_HAIRCUT,
+  GOLD_LTV,
   assetLtvFor,
   commercialLtvFor,
   creditPolicyFor,
@@ -217,6 +218,23 @@ const toCheckView = (doc) => {
           dscr: Number(outcome.dscr) || Number(inputs.projectDscr) || 1.25,
         }
       : null;
+  const goldSnapshot = outcome.gold || (item.productData && item.productData.gold) || {};
+  const goldCaps = Array.isArray(item.caps) ? item.caps : [];
+  const goldWeightGrams = Number(inputs.goldGrams) || Number(goldSnapshot.netWeight) || 0;
+  const goldRatePerGram = Number(inputs.goldRate) || 0;
+  const goldValue = Number(goldSnapshot.value) || goldWeightGrams * goldRatePerGram;
+  const goldCap = goldCaps.find((cap) => cap.key === "gold");
+  const gold =
+    item.productKey === "goldLoan"
+        ? {
+            weightGrams: goldWeightGrams,
+            purityCarat: Number(inputs.goldCarat) || 22,
+            ratePerGram: goldRatePerGram,
+            goldValue: Math.round(goldValue),
+            ltvPercent: Math.round((Number(goldSnapshot.ltv) || GOLD_LTV) * 100),
+            loanSupportedByGold: Number(goldCap && goldCap.value) || 0,
+          }
+        : null;
   const leaseSnapshot = outcome.lease || (item.productData && item.productData.lease) || {};
   const leaseCaps = Array.isArray(item.caps) ? item.caps : [];
   const lease =
@@ -274,6 +292,7 @@ const toCheckView = (doc) => {
     vehicle,
     education,
     project,
+    gold,
     lease,
     existingEmi: item.existingEmi || 0,
     creditScore: item.creditScore || 0,
@@ -395,6 +414,25 @@ const toPublicResult = (view) => {
     result.coApplicantEmi = vehicle.coApplicantEmi || 0;
     result.caps = view.caps || [];
     result.binding = view.binding ?? null;
+    result.message = view.message || "";
+  }
+
+  if (view.productKey === "goldLoan") {
+    const gold = view.gold || {};
+    result.gold = {
+      weightGrams: gold.weightGrams || 0,
+      purityCarat: gold.purityCarat || 22,
+      ratePerGram: gold.ratePerGram || 0,
+      goldValue: gold.goldValue || 0,
+      ltvPercent: gold.ltvPercent || 0,
+      loanSupportedByGold: gold.loanSupportedByGold || 0,
+    };
+    result.goldValue = gold.goldValue || 0;
+    result.caps = view.caps || [];
+    result.binding = view.binding ?? null;
+    result.detailsMessage = `${gold.weightGrams || 0} g of ${
+      gold.purityCarat || 22
+    }K gold valued at ${money(gold.goldValue || 0)} (${money(gold.ratePerGram || 0)} per gram).`;
     result.message = view.message || "";
   }
 
