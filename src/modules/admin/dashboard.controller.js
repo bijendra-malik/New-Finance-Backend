@@ -126,9 +126,12 @@ const stats = async (req, res, next) => {
       });
     }
 
+    const canViewCustomers = hasModuleAccess(req.admin, "customers");
     const [totalCustomers, totalFranchises, products, recentRaw] = await Promise.all([
-      // Customers = users collection (legacy franchise docs bhi excluded).
-      User.countDocuments({ role: { $ne: USER_ROLE.FRANCHISE } }),
+      // Customer metrics are hidden from admins without customer-module access.
+      canViewCustomers
+        ? User.countDocuments({ role: { $ne: USER_ROLE.FRANCHISE } })
+        : Promise.resolve(null),
       // Franchise totals are only included in the Super Admin dashboard.
       isSuperAdmin(req.admin) ? Franchise.countDocuments() : Promise.resolve(null),
       Promise.all(
@@ -255,15 +258,18 @@ const stats = async (req, res, next) => {
     );
 
     /*
-    Customers aur franchises bhi regular admins ke kaam ka hissa hain — unke
-    trail bhi isi panel me aate hain, taaki super admin ek jagah sab dekhe.
+    Entity activity is included only for modules assigned to this admin;
+    super admins receive both feeds through hasModuleAccess().
     */
     const ENTITY_WINDOW_DAYS = 30;
     const entitySince = new Date(
       Date.now() - ENTITY_WINDOW_DAYS * 24 * 60 * 60 * 1000
     );
+    const visibleEntities = ENTITY_PRODUCTS.filter((product) =>
+      hasModuleAccess(req.admin, product.productKey)
+    );
     const entityBatches = await Promise.all(
-      ENTITY_PRODUCTS.map((product) => collectEntityUpdates(product, entitySince))
+      visibleEntities.map((product) => collectEntityUpdates(product, entitySince))
     );
 
     /*
@@ -319,7 +325,7 @@ const stats = async (req, res, next) => {
     res.json({
       success: true,
       stats: {
-        totalCustomers,
+        ...(totalCustomers !== null ? { totalCustomers } : {}),
         ...(isSuperAdmin(req.admin) ? { totalFranchises } : {}),
         totalApplications: totals.totalApplications,
         submitted: totals.submitted,
