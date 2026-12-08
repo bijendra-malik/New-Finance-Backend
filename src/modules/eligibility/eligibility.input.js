@@ -454,6 +454,18 @@ const normalizeInput = (body = {}, productKey) => {
   if (family === "gold") {
     if (inputs.goldGrams <= 0) errors.goldGrams = "Enter the gold weight in grams";
     if (inputs.goldRate <= 0) errors.goldRate = "Enter the rate per gram";
+    if (inputs.monthlyIncome <= 0) errors.monthlyIncome = "Enter your monthly income";
+    if (text(existingEmiInput) === "") {
+      errors.existingEmi = "Enter your total existing monthly EMI";
+    }
+    if (
+      body.goldCarat !== undefined &&
+      body.goldCarat !== null &&
+      text(body.goldCarat) !== "" &&
+      ![18, 20, 22, 24].includes(Number(body.goldCarat))
+    ) {
+      errors.goldCarat = "Select a valid gold purity";
+    }
   }
 
   if (family === "wc" && inputs.turnover <= 0) {
