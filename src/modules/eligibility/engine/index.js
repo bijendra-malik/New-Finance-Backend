@@ -103,6 +103,8 @@ const evaluateProduct = (product, inputs) => {
       months: tenure,
       monthlyIncome: inputs.monthlyIncome,
       existingEmi: inputs.existingEmi,
+      coApplicantIncome: inputs.coApplicantIncome,
+      coApplicantEmi: inputs.coApplicantEmi,
       creditScore: inputs.creditScore,
     });
   }
@@ -126,6 +128,8 @@ const evaluateProduct = (product, inputs) => {
       marketValue: inputs.shareValue,
       monthlyIncome: inputs.monthlyIncome,
       existingEmi: inputs.existingEmi,
+      coApplicantIncome: inputs.coApplicantIncome,
+      coApplicantEmi: inputs.coApplicantEmi,
       months: tenure,
       ltvPct: inputs.shareLtv,
       existingExposure: inputs.shareExposure,
