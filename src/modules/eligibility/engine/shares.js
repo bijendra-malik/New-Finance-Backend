@@ -17,7 +17,11 @@ const SHARE_LTV = 0.6;
 const MIN_SHARE_LOAN = 25000;
 
 const shareEligibility = (input) => {
-  const { product, monthlyIncome: income, existingEmi: existing } = input;
+  const { product } = input;
+  const income =
+    Math.max(0, input.monthlyIncome || 0) + Math.max(0, input.coApplicantIncome || 0);
+  const existing =
+    Math.max(0, input.existingEmi || 0) + Math.max(0, input.coApplicantEmi || 0);
 
   const refusal = creditRefusal(input.creditScore, "Indicative loan against shares");
   if (refusal) return refusal;
