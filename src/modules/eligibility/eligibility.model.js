@@ -85,7 +85,7 @@ const eligibilityCheckSchema = new mongoose.Schema(
     /* Audit snapshot: normalized form inputs aur poora engine outcome. */
     inputs: { type: mongoose.Schema.Types.Mixed, default: {} },
     outcome: { type: mongoose.Schema.Types.Mixed, default: {} },
-    /* Family-specific blocks (foir, gold, share, workCapital, lease, credit). */
+    /* Family-specific blocks (foir, gold, share, workCapital, odCc, lease, credit). */
     productData: { type: mongoose.Schema.Types.Mixed, default: {} },
 
     /* Same submission dobara aaye to naya row na bane. */
