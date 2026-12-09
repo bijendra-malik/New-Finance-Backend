@@ -1,15 +1,20 @@
-/* Working capital — turnover / balance-sheet method. Doc §13. */
+/* Working Capital — turnover and working-capital-gap limits. */
 
 const {
+  FOIR_CAP,
   MIN_LOAN,
+  STOCK_MARGIN,
+  TURNOVER_METHOD_CAP,
   WC_ASSESSMENT_PCT,
   creditRefusal,
   holding,
   money,
+  principalForEmi,
   roundTo,
 } = require("./core");
 
-const WC_MARGIN_PCT = 25;
+const CURRENT_RATIO_WARNING = 1.33;
+const TENURE_MONTHS = 12;
 
 const turnoverEligibility = (input) => {
   const { product } = input;
@@ -18,14 +23,99 @@ const turnoverEligibility = (input) => {
   if (refusal) return refusal;
 
   const roi =
-    input.roi !== undefined && Number.isFinite(input.roi) && input.roi >= 0 ? input.roi : product.roi;
-  const turnover = Math.max(0, input.turnover);
-  const pct = input.assessmentPct > 0 ? Math.min(100, input.assessmentPct) : WC_ASSESSMENT_PCT * 100;
-  const marginPct = Math.min(
-    100,
-    Math.max(0, input.marginPct !== undefined ? input.marginPct : WC_MARGIN_PCT),
-  );
+    input.roi !== undefined && Number.isFinite(input.roi) && input.roi >= 0
+      ? input.roi
+      : product.roi;
+  const turnover = Math.max(0, input.turnover || 0);
   const existingLimit = roundTo(Math.max(0, input.existingLimit || 0), 1000);
+  const currentAssets = Math.max(0, input.currentAssets || 0);
+  const currentLiabilities = Math.max(0, input.currentLiabilities || 0);
+  const hasCurrentAssets = currentAssets > 0;
+  const turnoverGrossLimit = roundTo(turnover * WC_ASSESSMENT_PCT, 1000);
+  const turnoverLimit = roundTo(Math.max(0, turnoverGrossLimit - existingLimit), 1000);
+  const workingCapitalGrossLimit = hasCurrentAssets
+    ? roundTo(Math.max(0, currentAssets * (1 - STOCK_MARGIN) - currentLiabilities), 1000)
+    : null;
+  const workingCapitalLimit =
+    workingCapitalGrossLimit === null
+      ? null
+      : roundTo(Math.max(0, workingCapitalGrossLimit - existingLimit), 1000);
+  const methodCaps = [
+    { key: "turnover", label: "Turnover method", value: turnoverLimit },
+  ];
+  if (workingCapitalLimit !== null) {
+    methodCaps.push({
+      key: "workingCapital",
+      label: "Working-capital gap method",
+      value: workingCapitalLimit,
+    });
+  }
+
+  const selectedMethod = methodCaps.reduce((highest, cap) =>
+    cap.value > highest.value ? cap : highest,
+  );
+  const monthlyIncome = Math.max(0, input.monthlyIncome || 0);
+  const existingEmi = Math.max(0, input.existingEmi || 0);
+  const emiHeadroom = Math.max(0, monthlyIncome * FOIR_CAP - existingEmi);
+  const repaymentLimit =
+    monthlyIncome > 0
+      ? roundTo(principalForEmi(emiHeadroom, roi, TENURE_MONTHS), 1000)
+      : null;
+  const caps = [...methodCaps];
+  if (repaymentLimit !== null) {
+    caps.push({ key: "foir", label: "Repayment capacity", value: repaymentLimit });
+  }
+
+  const methodMaximum = selectedMethod.value;
+  const limit =
+    repaymentLimit === null ? methodMaximum : Math.min(methodMaximum, repaymentLimit);
+  const binding =
+    repaymentLimit !== null && repaymentLimit < methodMaximum
+      ? "Repayment capacity"
+      : selectedMethod.label;
+  const denominator = currentLiabilities + limit;
+  const currentRatio =
+    hasCurrentAssets && denominator > 0 ? currentAssets / denominator : null;
+  const warnings = [];
+
+  if (currentRatio !== null && currentRatio < CURRENT_RATIO_WARNING) {
+    warnings.push("Current ratio is below 1.33:1.");
+  }
+  if (turnover > TURNOVER_METHOD_CAP) {
+    warnings.push(
+      `Turnover exceeds ${money(TURNOVER_METHOD_CAP)}; the turnover-method estimate is only indicative.`,
+    );
+  }
+
+  const workCapital = {
+    turnover,
+    turnoverFinancePercent: Math.round(WC_ASSESSMENT_PCT * 100),
+    existingLimit,
+    turnoverGrossLimit,
+    turnoverLimit,
+    eligibleCurrentAssets: currentAssets,
+    currentLiabilities,
+    workingCapitalGrossLimit,
+    workingCapitalLimit,
+    workingCapitalBankSharePercent: Math.round((1 - STOCK_MARGIN) * 100),
+    repaymentLimit,
+    repaymentIncome: monthlyIncome,
+    existingEmi,
+    emiHeadroom,
+    currentRatio,
+    currentRatioWarningLine: CURRENT_RATIO_WARNING,
+    warnings,
+  };
+  const foir =
+    monthlyIncome > 0
+      ? {
+          used: (existingEmi + Math.max(0, limit ? Math.round(limit * (roi / 1200)) : 0)) /
+            monthlyIncome,
+          headroom: Math.max(0, emiHeadroom - Math.max(0, limit * (roi / 1200))),
+          income: monthlyIncome,
+          existing: existingEmi,
+        }
+      : null;
 
   if (turnover <= 0) {
     return holding(
@@ -36,70 +126,42 @@ const turnoverEligibility = (input) => {
     );
   }
 
-  /* Purana "drawingPower" mode bhi workingCapital hi samjha jata hai. */
-  const balanceSheetMode = input.mode === "workingCapital" || input.mode === "drawingPower";
-
-  const currentAssets = Math.max(0, input.currentAssets || 0);
-  const currentLiabilities = Math.max(0, input.currentLiabilities || 0);
-  const hasBalanceSheet = balanceSheetMode && (currentAssets > 0 || currentLiabilities > 0);
-  const gap = Math.max(0, currentAssets - currentLiabilities);
-  const turnoverLimit = roundTo(turnover * (pct / 100), 1000);
-  const financed = roundTo(gap * (1 - marginPct / 100), 1000);
-
-  if (balanceSheetMode && !hasBalanceSheet) {
-    return holding(
-      "Indicative working capital limit",
-      "The working-capital method needs your current assets and current liabilities.",
-      ["Add eligible current assets and current liabilities, or switch back to the turnover method."],
-      "BALANCE_SHEET_MISSING",
-    );
-  }
-
-  const caps = [{ key: "turnover", label: "Turnover-based limit", value: turnoverLimit }];
-  if (hasBalanceSheet) {
-    caps.push({
-      key: "workingCapital",
-      label: "Working-capital gap after your margin",
-      value: financed,
-    });
-  }
-
-  const grossLimit = Math.min(...caps.map((cap) => cap.value));
-  const value = Math.max(0, grossLimit - existingLimit);
-  const binding = caps.reduce((lowest, cap) => (cap.value < lowest.value ? cap : lowest)).label;
-
-  if (value < MIN_LOAN) {
+  if (limit < MIN_LOAN) {
     return Object.assign(
       holding(
         "Indicative working capital limit",
-        hasBalanceSheet
-          ? `A ${money(gap)} gap between current assets and liabilities, less ${Math.round(marginPct)}% of margin, supports less than the ${money(MIN_LOAN)} banks open.`
-          : `A ${money(turnoverLimit)} turnover-based limit is less than the ${money(MIN_LOAN)} banks open.`,
-        ["A lower borrower's margin or a higher projected turnover lifts the limit."],
+        `The available working-capital limit is below the ${money(MIN_LOAN)} minimum.`,
+        [
+          "A higher projected turnover or eligible current-asset base may increase the limit.",
+          ...warnings,
+        ],
         "BELOW_MIN_LOAN",
       ),
-      { caps, binding, roi, months: 12 },
+      { caps, binding, roi, months: TENURE_MONTHS, workCapital, foir },
     );
   }
 
   return {
     eligible: true,
-    headline: value,
+    headline: limit,
     headlineLabel: "Indicative working capital limit",
-    monthly: Math.round(value * (roi / 1200)),
+    monthly: Math.round(limit * (roi / 1200)),
     monthlyLabel: "Interest at full draw",
     roi,
-    months: 12,
+    months: TENURE_MONTHS,
     caps,
     binding,
-    foir: null,
+    foir,
+    workCapital,
     message:
-      (hasBalanceSheet
-        ? "The turnover norm and the working-capital gap after your margin are compared, and the lower one sets the limit."
-        : "The turnover norm sets the limit.") +
-      (existingLimit > 0
-        ? ` After ${money(existingLimit)} of existing working-capital limits, ${money(value)} remains available.`
-        : ""),
+      `The turnover method leaves ${money(turnoverLimit)} after existing limits` +
+      (workingCapitalLimit !== null
+        ? `, while the working-capital-gap method leaves ${money(workingCapitalLimit)}`
+        : "") +
+      `. The higher method limit is ${money(methodMaximum)}${
+        repaymentLimit !== null ? `, subject to a repayment-capacity limit of ${money(repaymentLimit)}` : ""
+      }; the available limit is ${money(limit)}.` +
+      (warnings.length ? ` ${warnings.join(" ")}` : ""),
     suggestions: [],
     reasonCode: null,
   };
