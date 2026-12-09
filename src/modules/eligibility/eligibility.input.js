@@ -11,7 +11,7 @@ Yahan wahi validation hai jo page ke handleSubmit() me hai, wahi defaults
 ==========================================
 */
 
-const { PRODUCTS, WC_ASSESSMENT_PCT } = require("./engine/core");
+const { PRODUCTS } = require("./engine/core");
 
 const MOBILE_REGEX = /^[6-9]\d{9}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -74,13 +74,10 @@ const FORM_DEFAULTS = {
   lapCity: "Metropolitan",
   commercialLtv: 90,
   projectDscr: 1.25,
-  wcAssessment: WC_ASSESSMENT_PCT * 100,
   /* Site LRD form LTV/deduction/coverage nahi bhejta — engine ke defaults hi chalti hain. */
   lrdLtv: 70,
   lrdDeduction: 10,
   lrdCoverage: 70,
-  wcMethod: "turnover",
-  wcMarginPct: 25,
   shareLtv: 60,
   goldCarat: 22,
 };
@@ -240,6 +237,8 @@ const normalizeInput = (body = {}, productKey) => {
   /* Product-scoped route path se product deta hai; path hi final hota hai. */
   const productInput = productKey ?? body.product ?? body.productCode ?? body.loanProduct;
   const product = resolveProduct(productInput);
+  const applicantOnlyWorkingCapital =
+    product && ["turnover", "wc"].includes(product.family);
   /*
   Occupation sirf term products ke form me select hota hai. Baaki products
   (LRD, working capital, OD/CC, gold, project...) occupation nahi bhejte, isliye
@@ -263,7 +262,12 @@ const normalizeInput = (body = {}, productKey) => {
   const lapUsage = lapUsageInput === "rented out" ? "Rented Out" : "Self-occupied";
 
   const isBusinessLoan = Boolean(product && product.key === "business");
-  const usesYearlyIncome = isBusinessLoan || takesYearlyIncome(occupation);
+  const usesYearlyIncome =
+    isBusinessLoan ||
+    (product &&
+      product.family !== "turnover" &&
+      product.family !== "wc" &&
+      takesYearlyIncome(occupation));
   const annualIncomeInput = num(
     body.annualIncome ??
       body.yearlyIncome ??
@@ -279,13 +283,13 @@ const normalizeInput = (body = {}, productKey) => {
 
   const inputs = {
     age: age === null ? 0 : age,
-    occupation,
+    occupation: applicantOnlyWorkingCapital ? "" : occupation,
     creditScore: num(body.creditScore),
     monthlyIncome,
     annualIncome: usesYearlyIncome ? annualIncomeInput : 0,
     existingEmi: num(existingEmiInput),
-    coApplicantIncome: num(body.coApplicantIncome),
-    coApplicantEmi: num(body.coApplicantEmi),
+    coApplicantIncome: applicantOnlyWorkingCapital ? 0 : num(body.coApplicantIncome),
+    coApplicantEmi: applicantOnlyWorkingCapital ? 0 : num(body.coApplicantEmi),
     tenureMonths,
     roi: product ? product.roi : 0,
     shareLtv: withDefault(body, "shareLtv"),
@@ -319,19 +323,28 @@ const normalizeInput = (body = {}, productKey) => {
     commercialRent: num(body.commercialRent),
     commercialCoApplicant: num(body.commercialCoApplicant),
     commercialLtv: withDefault(body, "commercialLtv"),
-    wcAssessment: withDefault(body, "wcAssessment"),
-    wcMarginPct: withDefault(body, "wcMarginPct"),
-    wcCurrentAssets: num(body.wcCurrentAssets),
-    wcCurrentLiabilities: num(body.wcCurrentLiabilities),
-    wcExistingLimit: num(body.wcExistingLimit),
-    wcMethod: text(body.wcMethod) || FORM_DEFAULTS.wcMethod,
-    odExistingLimit: num(body.odExistingLimit),
+    ...(product && product.family === "turnover"
+      ? {
+          workingCapital: {
+            currentAssets: num(body.wcCurrentAssets),
+            currentLiabilities: num(body.wcCurrentLiabilities),
+            existingLimit: num(body.wcExistingLimit),
+          },
+        }
+      : {}),
+    ...(product && product.family === "wc"
+      ? {
+          odCc: {
+            stock: num(body.stock),
+            debtors: num(body.debtors),
+            otherCurrentLiabilities: num(body.otherCurrentLiabilities),
+            existingLimit: num(body.odExistingLimit),
+          },
+        }
+      : {}),
     goldGrams: num(body.goldGrams),
     goldCarat: num(body.goldCarat) || FORM_DEFAULTS.goldCarat,
     goldRate: num(body.goldRate),
-    stock: num(body.stock),
-    debtors: num(body.debtors),
-    otherCurrentLiabilities: num(body.otherCurrentLiabilities),
     shareValue: num(body.shareValue),
     shareExposure: num(body.shareExposure),
   };
@@ -430,24 +443,9 @@ const normalizeInput = (body = {}, productKey) => {
 
   if (family === "turnover") {
     if (inputs.turnover <= 0) errors.turnover = "Enter your projected annual turnover";
-    if (!["turnover", "workingCapital", "drawingPower"].includes(inputs.wcMethod)) {
-      errors.wcMethod = "Select a valid working capital assessment method";
-    }
-    if (["workingCapital", "drawingPower"].includes(inputs.wcMethod)) {
-      if (inputs.wcCurrentAssets <= 0) {
-        errors.wcCurrentAssets = "Enter current assets for the balance-sheet method";
-      }
-      if (
-        body.wcCurrentLiabilities === undefined ||
-        body.wcCurrentLiabilities === null ||
-        text(body.wcCurrentLiabilities) === ""
-      ) {
-        errors.wcCurrentLiabilities = "Enter current liabilities for the balance-sheet method";
-      }
-    }
-    const assessment = text(body.wcAssessment);
-    if (assessment && (inputs.wcAssessment <= 0 || inputs.wcAssessment > 100)) {
-      errors.wcAssessment = "Assessment must be between 1% and 100% of turnover";
+    if (inputs.monthlyIncome <= 0) errors.monthlyIncome = "Enter your monthly income";
+    if (text(existingEmiInput) === "") {
+      errors.existingEmi = "Enter your total existing monthly EMI";
     }
   }
 
@@ -470,6 +468,12 @@ const normalizeInput = (body = {}, productKey) => {
 
   if (family === "wc" && inputs.turnover <= 0) {
     errors.turnover = "Enter your projected annual turnover";
+  }
+  if (family === "wc") {
+    if (inputs.monthlyIncome <= 0) errors.monthlyIncome = "Enter your monthly income";
+    if (text(existingEmiInput) === "") {
+      errors.existingEmi = "Enter your total existing monthly EMI";
+    }
   }
 
   if (!text(body.creditScore)) errors.creditScore = "Enter your credit score";
