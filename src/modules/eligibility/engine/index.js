@@ -15,7 +15,7 @@ const { educationEligibility } = require("./education");
 const { projectEligibility } = require("./project");
 const { commercialEligibility } = require("./commercial");
 const { turnoverEligibility } = require("./turnover");
-const { workingCapitalEligibility } = require("./workingCapital");
+const { odCcEligibility } = require("./odCc");
 const { lrdEligibility, LRD_ROI, LRD_TENURE_YEARS, formulaFor } = require("./lrd");
 const { shareEligibility } = require("./shares");
 
@@ -84,12 +84,11 @@ const evaluateProduct = (product, inputs) => {
     return turnoverEligibility({
       product,
       turnover: inputs.turnover,
-      assessmentPct: inputs.wcAssessment,
-      marginPct: inputs.wcMarginPct,
-      currentAssets: inputs.wcCurrentAssets,
-      currentLiabilities: inputs.wcCurrentLiabilities,
-      mode: inputs.wcMethod,
-      existingLimit: inputs.wcExistingLimit,
+      currentAssets: inputs.workingCapital.currentAssets,
+      currentLiabilities: inputs.workingCapital.currentLiabilities,
+      existingLimit: inputs.workingCapital.existingLimit,
+      monthlyIncome: inputs.monthlyIncome,
+      existingEmi: inputs.existingEmi,
       creditScore: inputs.creditScore,
     });
   }
@@ -110,13 +109,12 @@ const evaluateProduct = (product, inputs) => {
   }
 
   if (product.family === "wc") {
-    return workingCapitalEligibility({
+    return odCcEligibility({
       product,
       turnover: inputs.turnover,
-      stock: inputs.stock,
-      debtors: inputs.debtors,
-      otherCurrentLiabilities: inputs.otherCurrentLiabilities,
-      existingLimit: inputs.odExistingLimit,
+      ...inputs.odCc,
+      monthlyIncome: inputs.monthlyIncome,
+      existingEmi: inputs.existingEmi,
       creditScore: inputs.creditScore,
     });
   }
