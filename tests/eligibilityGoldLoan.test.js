@@ -70,4 +70,41 @@ describe("Gold Loan eligibility", () => {
       "Select a valid gold purity",
     );
   });
+
+  it("includes optional co-applicant income and EMI in repayment capacity", () => {
+    const normalized = normalizeInput(
+      { ...goldApplication, coApplicantIncome: 30000, coApplicantEmi: 6000 },
+      "goldLoan",
+    );
+    const outcome = evaluate(normalized.product, normalized.inputs);
+    const response = eligibilityService.toPublicResult(
+      eligibilityService.toCheckView({
+        productKey: normalized.product.key,
+        productCode: normalized.legacyCode,
+        productLabel: normalized.product.label,
+        family: normalized.product.family,
+        inputs: normalized.inputs,
+        outcome,
+        productData: { gold: outcome.gold, credit: outcome.credit },
+        caps: outcome.caps,
+        headline: outcome.headline,
+        maxLoanAmount: outcome.headline,
+        monthly: outcome.monthly,
+        monthlyLabel: outcome.monthlyLabel,
+        roi: outcome.roi,
+        tenureMonths: outcome.months,
+        eligible: outcome.eligible,
+        creditScore: normalized.inputs.creditScore,
+        monthlyIncome: normalized.inputs.monthlyIncome,
+        existingEmi: normalized.inputs.existingEmi,
+        binding: outcome.binding,
+        message: outcome.message,
+      }),
+    );
+
+    expect(outcome.foir.income).toBe(82000);
+    expect(outcome.foir.existing).toBe(24000);
+    expect(response.coApplicantIncome).toBe(30000);
+    expect(response.coApplicantEmi).toBe(6000);
+  });
 });
