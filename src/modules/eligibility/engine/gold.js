@@ -14,7 +14,11 @@ const {
 } = require("./core");
 
 const goldEligibility = (input) => {
-  const { product, grams, ratePerGram, monthlyIncome: income, existingEmi: existing } = input;
+  const { product, grams, ratePerGram } = input;
+  const income =
+    Math.max(0, input.monthlyIncome || 0) + Math.max(0, input.coApplicantIncome || 0);
+  const existing =
+    Math.max(0, input.existingEmi || 0) + Math.max(0, input.coApplicantEmi || 0);
 
   const refusal = creditRefusal(input.creditScore, "Indicative gold loan");
   if (refusal) return refusal;
