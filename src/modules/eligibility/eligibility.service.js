@@ -219,6 +219,13 @@ const toCheckView = (doc) => {
         }
       : null;
   const goldSnapshot = outcome.gold || (item.productData && item.productData.gold) || {};
+  const workCapitalSnapshot =
+    outcome.workCapital || (item.productData && item.productData.workCapital) || {};
+  const odCcSnapshot =
+    outcome.odCc ||
+    outcome.workCapital ||
+    (item.productData && (item.productData.odCc || item.productData.workCapital)) ||
+    {};
   const goldCaps = Array.isArray(item.caps) ? item.caps : [];
   const goldWeightGrams = Number(inputs.goldGrams) || Number(goldSnapshot.netWeight) || 0;
   const goldRatePerGram = Number(inputs.goldRate) || 0;
@@ -322,6 +329,8 @@ const toCheckView = (doc) => {
     gold,
     share,
     lease,
+    workCapital: item.productKey === "workingCapital" ? workCapitalSnapshot : null,
+    odCc: item.productKey === "odCcLimit" ? odCcSnapshot : null,
     existingEmi: item.existingEmi || 0,
     creditScore: item.creditScore || 0,
     netIncome: item.netIncome || 0,
@@ -485,6 +494,37 @@ const toPublicResult = (view) => {
     )} with a ${share.ltvPercent || 0}% LTV, after accounting for ${money(
       share.existingLoanAgainstShares || 0,
     )} already drawn against them.`;
+    result.message = view.message || "";
+  }
+
+  if (view.productKey === "workingCapital") {
+    const workCapital = {
+      ...(view.workCapital || {}),
+      warnings: Array.isArray(view.workCapital && view.workCapital.warnings)
+        ? view.workCapital.warnings
+        : [],
+    };
+    result.workCapital = workCapital;
+    result.caps = view.caps || [];
+    result.binding = view.binding ?? null;
+    result.warnings = Array.isArray(workCapital.warnings) ? workCapital.warnings : [];
+    result.detailsMessage = view.message || "";
+    result.message = view.message || "";
+  }
+
+  if (view.productKey === "odCcLimit") {
+    const odCc = {
+      ...(view.odCc || view.workCapital || {}),
+      warnings: Array.isArray((view.odCc || view.workCapital) && (view.odCc || view.workCapital).warnings)
+        ? (view.odCc || view.workCapital).warnings
+        : [],
+    };
+    result.odCc = odCc;
+    result.workCapital = odCc;
+    result.caps = view.caps || [];
+    result.binding = view.binding ?? null;
+    result.warnings = odCc.warnings;
+    result.detailsMessage = view.message || "";
     result.message = view.message || "";
   }
 
@@ -718,7 +758,9 @@ const createEligibilityCheck = async (body = {}, productKey) => {
       foir: outcome.foir || null,
       gold: outcome.gold || null,
       share: outcome.share || null,
-      workCapital: outcome.workCapital || null,
+      workCapital:
+        input.product.family === "turnover" ? outcome.workCapital || null : null,
+      odCc: input.product.family === "wc" ? outcome.odCc || null : null,
       lease: outcome.lease || null,
     },
     inputHash,
