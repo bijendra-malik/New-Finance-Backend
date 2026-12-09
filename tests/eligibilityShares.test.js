@@ -81,4 +81,49 @@ describe("Loan Against Shares eligibility", () => {
       normalizeInput({ ...shareApplication, existingEmi: undefined }, "loanAgainstShares"),
     ).toThrow("Enter your total existing monthly EMI");
   });
+
+  it("includes optional co-applicant income and EMI in repayment capacity", () => {
+    const normalized = normalizeInput(
+      { ...shareApplication, coApplicantIncome: 15000, coApplicantEmi: 1000 },
+      "loanAgainstShares",
+    );
+    const outcome = evaluate(normalized.product, normalized.inputs);
+    const withoutCoApplicant = evaluate(normalized.product, {
+      ...normalized.inputs,
+      coApplicantIncome: 0,
+      coApplicantEmi: 0,
+    });
+    const response = eligibilityService.toPublicResult(
+      eligibilityService.toCheckView({
+        productKey: normalized.product.key,
+        productCode: normalized.legacyCode,
+        productLabel: normalized.product.label,
+        family: normalized.product.family,
+        inputs: normalized.inputs,
+        outcome,
+        productData: { share: outcome.share, credit: outcome.credit },
+        caps: outcome.caps,
+        headline: outcome.headline,
+        maxLoanAmount: outcome.headline,
+        monthly: outcome.monthly,
+        monthlyLabel: outcome.monthlyLabel,
+        roi: outcome.roi,
+        tenureMonths: outcome.months,
+        eligible: outcome.eligible,
+        creditScore: normalized.inputs.creditScore,
+        monthlyIncome: normalized.inputs.monthlyIncome,
+        existingEmi: normalized.inputs.existingEmi,
+        binding: outcome.binding,
+        message: outcome.message,
+      }),
+    );
+
+    expect(outcome.foir.income).toBe(35000);
+    expect(outcome.foir.existing).toBe(11000);
+    expect(outcome.caps.find((cap) => cap.key === "foir").value).toBeGreaterThan(
+      withoutCoApplicant.caps.find((cap) => cap.key === "foir").value,
+    );
+    expect(response.coApplicantIncome).toBe(15000);
+    expect(response.coApplicantEmi).toBe(1000);
+  });
 });
