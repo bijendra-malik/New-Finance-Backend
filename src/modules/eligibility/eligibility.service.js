@@ -233,6 +233,8 @@ const toCheckView = (doc) => {
             goldValue: Math.round(goldValue),
             ltvPercent: Math.round((Number(goldSnapshot.ltv) || GOLD_LTV) * 100),
             loanSupportedByGold: Number(goldCap && goldCap.value) || 0,
+            coApplicantIncome: Number(inputs.coApplicantIncome) || 0,
+            coApplicantEmi: Number(inputs.coApplicantEmi) || 0,
           }
         : null;
   const shareSnapshot = outcome.share || (item.productData && item.productData.share) || {};
@@ -256,6 +258,8 @@ const toCheckView = (doc) => {
           0,
         repaymentLimit:
           Number(shareCaps.find((cap) => cap.key === "foir")?.value) || 0,
+        coApplicantIncome: Number(inputs.coApplicantIncome) || 0,
+        coApplicantEmi: Number(inputs.coApplicantEmi) || 0,
       }
     : null;
   const leaseSnapshot = outcome.lease || (item.productData && item.productData.lease) || {};
@@ -452,6 +456,8 @@ const toPublicResult = (view) => {
       loanSupportedByGold: gold.loanSupportedByGold || 0,
     };
     result.goldValue = gold.goldValue || 0;
+    result.coApplicantIncome = gold.coApplicantIncome || 0;
+    result.coApplicantEmi = gold.coApplicantEmi || 0;
     result.caps = view.caps || [];
     result.binding = view.binding ?? null;
     result.detailsMessage = `${gold.weightGrams || 0} g of ${
@@ -470,6 +476,8 @@ const toPublicResult = (view) => {
       loanSupportedByShares: share.loanSupportedByShares || 0,
       repaymentLimit: share.repaymentLimit || 0,
     };
+    result.coApplicantIncome = share.coApplicantIncome || 0;
+    result.coApplicantEmi = share.coApplicantEmi || 0;
     result.caps = view.caps || [];
     result.binding = view.binding ?? null;
     result.detailsMessage = `Based on shares valued at ${money(
