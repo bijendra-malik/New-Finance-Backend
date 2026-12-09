@@ -22,7 +22,7 @@ const MIN_GOLD_LOAN = 10000;
 const TURNOVER_METHOD_CAP = 5 * 10000000; // ₹5 crore
 
 const STOCK_MARGIN = 0.25;
-const DEBTOR_MARGIN = 0.3;
+const DEBTOR_MARGIN = 0.4;
 const RENTAL_HAIRCUT = 0.75;
 
 const DSCR_MIN = 1.25;
@@ -31,10 +31,10 @@ const COMMERCIAL_LTV = 0.9;
 /* Commercial LTV: default 90% (max), band 30–90% — engine aur admin view dono yahi rule use karte hain. */
 const commercialLtvFor = (pct) =>
   Math.min(0.9, Math.max(0.3, (Number.isFinite(pct) ? pct : COMMERCIAL_LTV * 100) / 100));
-const WC_ASSESSMENT_PCT = 0.1875;
+const WC_ASSESSMENT_PCT = 0.2;
 const WC_TURNOVER_REQUIREMENT = 0.25;
-const WC_BANK_SHARE = 0.75;
-const WC_TURNOVER_NORM = WC_TURNOVER_REQUIREMENT * WC_BANK_SHARE; // 18.75%
+const WC_BANK_SHARE = 0.8;
+const WC_TURNOVER_NORM = WC_TURNOVER_REQUIREMENT * WC_BANK_SHARE; // 20%
 
 /* Doc: gold par flat 70% LTV, value ke slabs nahi. */
 const GOLD_LTV = 0.7;
