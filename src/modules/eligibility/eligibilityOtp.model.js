@@ -1,0 +1,15 @@
+const mongoose = require("mongoose");
+
+const eligibilityOtpSchema = new mongoose.Schema({
+  mobile: { type: String, required: true, trim: true, unique: true },
+  email: { type: String, required: true, trim: true, lowercase: true },
+  otpHash: { type: String, required: true },
+  attempts: { type: Number, default: 0, min: 0 },
+  requestedAt: { type: Date, required: true },
+  expiresAt: { type: Date, required: true },
+  consumedAt: { type: Date, default: null },
+});
+
+eligibilityOtpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+module.exports = mongoose.model("EligibilityOtp", eligibilityOtpSchema);
