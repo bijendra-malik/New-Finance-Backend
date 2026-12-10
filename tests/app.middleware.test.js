@@ -76,6 +76,19 @@ describe("app security middleware", () => {
     expect(response.headers["access-control-allow-origin"]).toBeUndefined();
   });
 
+  it.each([
+    "/api/eligibility/check",
+    "/api/eligibility/calculator/personal-loan",
+  ])("requires eligibility verification for %s", async (path) => {
+    const response = await request(path, { method: "POST" });
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({
+      success: false,
+      code: "ELIGIBILITY_VERIFICATION_REQUIRED",
+    });
+  });
+
   it("keeps a single customerId index", () => {
     const customerIdIndexes = User.schema
       .indexes()
