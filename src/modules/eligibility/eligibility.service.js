@@ -677,8 +677,17 @@ const toPublicResult = (view) => {
  * Same applicant + same product + same inputs 1 minute me dobara aaye to naya
  * row nahi banta (double click / retry), wahi result wapas milta hai.
  */
-const createEligibilityCheck = async (body = {}, productKey) => {
+const createEligibilityCheck = async (body = {}, productKey, verifiedIdentity) => {
   const input = normalizeInput(body, productKey);
+  if (
+    !verifiedIdentity ||
+    input.applicant.mobile !== verifiedIdentity.mobile ||
+    input.applicant.email !== verifiedIdentity.email
+  ) {
+    const error = new Error("Eligibility contact details must match the verified mobile and email");
+    error.statusCode = 403;
+    throw error;
+  }
 
   const { outcome, eligible, reasonCode, reasonLabel } = calculateEligibility({
     product: input.product,
