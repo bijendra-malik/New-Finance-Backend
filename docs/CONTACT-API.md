@@ -191,7 +191,8 @@ VITE_API_BASE_URL=https://<your-backend-host>
 
 ## 6. CORS (zaroori)
 
-Backend sirf `FRONTEND_URL` aur `ADMIN_URL` origins allow karta hai (`src/app.js`).
+Backend `FRONTEND_URL` aur `ADMIN_URL` origins allow karta hai (`src/app.js`).
+Non-production runs also allow the local admin origin `http://localhost:5174`.
 Deployed backend ke env me website ka origin hona chahiye, warna browser me
 `CORS policy` error aayega:
 
@@ -199,7 +200,8 @@ Deployed backend ke env me website ka origin hona chahiye, warna browser me
 FRONTEND_URL=https://indexia-finance-web.vercel.app
 ```
 
-(local testing ke liye `http://localhost:5173` jaisa site origin bhi add karna padega.)
+(local website testing ke liye `http://localhost:5173` jaisa origin
+`FRONTEND_URL` me set karein.)
 
 ---
 
