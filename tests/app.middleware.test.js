@@ -4,30 +4,33 @@ const User = require("../src/modules/auth/user.model");
 
 let server;
 
-const request = (path) =>
+const request = (path, { headers = {}, method = "GET" } = {}) =>
   new Promise((resolve, reject) => {
-    http
-      .get(
-        {
-          host: "127.0.0.1",
-          port: server.address().port,
-          path,
-        },
-        (response) => {
-          let body = "";
-          response.setEncoding("utf8");
-          response.on("data", (chunk) => {
-            body += chunk;
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port: server.address().port,
+        path,
+        method,
+        headers,
+      },
+      (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => {
+          body += chunk;
+        });
+        response.on("end", () => {
+          resolve({
+            status: response.statusCode,
+            body: body ? JSON.parse(body) : undefined,
+            headers: response.headers,
           });
-          response.on("end", () => {
-            resolve({
-              status: response.statusCode,
-              body: JSON.parse(body),
-            });
-          });
-        }
-      )
-      .on("error", reject);
+        });
+      }
+    );
+    req.on("error", reject);
+    req.end();
   });
 
 beforeAll((done) => {
@@ -45,6 +48,32 @@ describe("app security middleware", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ safe: "value" });
+  });
+
+  it("allows the local admin origin for credentialed preflight requests", async () => {
+    const response = await request("/api/admin/auth/login", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost:5174",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers["access-control-allow-origin"]).toBe(
+      "http://localhost:5174"
+    );
+    expect(response.headers["access-control-allow-credentials"]).toBe("true");
+  });
+
+  it("does not grant CORS access to an unconfigured origin", async () => {
+    const response = await request("/__test/query", {
+      headers: { Origin: "https://untrusted.invalid" },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
   });
 
   it("keeps a single customerId index", () => {
