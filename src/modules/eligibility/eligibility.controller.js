@@ -1,4 +1,5 @@
 const service = require("./eligibility.service");
+const otpService = require("./eligibilityOtp.service");
 
 /*
 ==========================================
@@ -20,13 +21,35 @@ exports.rateCard = async (req, res, next) => {
   }
 };
 
+exports.requestVerificationOtp = async (req, res, next) => {
+  try {
+    const result = await otpService.requestOtp(req.body);
+    res.json({ success: true, message: "OTP sent", ...result });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.verifyVerificationOtp = async (req, res, next) => {
+  try {
+    const result = await otpService.verifyOtp(req.body);
+    res.json({ success: true, message: "Mobile verified", ...result });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /*
 Ek hi check pipeline: /check product body se leta hai, /calculator/:slug path se.
 Handler 3-arg hi rehta hai — express 4-arg function ko error middleware samajhta hai.
 */
 const checkFor = (productKey) => async (req, res, next) => {
   try {
-    const { check, duplicate } = await service.createEligibilityCheck(req.body, productKey);
+    const { check, duplicate } = await service.createEligibilityCheck(
+      req.body,
+      productKey,
+      req.eligibilityIdentity,
+    );
 
     /*
     Website ko result-card fields aur secured loans ka cap/property breakdown
