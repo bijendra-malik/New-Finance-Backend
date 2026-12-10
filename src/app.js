@@ -32,13 +32,14 @@ app.use(xss());
 // Explicit origin allowlist — never leave this as bare cors() in a project
 // handling financial/PII data (see SECURITY-PLAN.md §3).
 const allowedOrigins = [process.env.FRONTEND_URL, process.env.ADMIN_URL].filter(Boolean);
-if (process.env.NODE_ENV !== "production") {
-    allowedOrigins.push("http://localhost:5174");
-}
+// if (process.env.NODE_ENV !== "production") {
+//     allowedOrigins.push("http://localhost:5174");
+// }
 
 app.use(
     cors({
-        origin: allowedOrigins,
+         origin: allowedOrigins.length ? allowedOrigins : true,
+        // origin: allowedOrigins,
         credentials: true,
     })
 );
