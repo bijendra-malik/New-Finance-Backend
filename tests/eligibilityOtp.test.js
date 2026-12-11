@@ -65,6 +65,16 @@ describe("eligibility OTP verification", () => {
     expect(sendOTP).toHaveBeenCalledWith(identity.mobile, "123456");
   });
 
+  it("allows another OTP request for the same mobile and email", async () => {
+    EligibilityOtp.findOneAndUpdate.mockResolvedValue({ _id: "challenge-1" });
+
+    await requestOtp(identity);
+    await requestOtp(identity);
+
+    expect(EligibilityOtp.findOneAndUpdate).toHaveBeenCalledTimes(2);
+    expect(sendOTP).toHaveBeenCalledTimes(2);
+  });
+
   it("consumes a valid OTP once and issues a short-lived token", async () => {
     EligibilityOtp.findOne.mockReturnValue({
       lean: jest.fn().mockResolvedValue(null),
