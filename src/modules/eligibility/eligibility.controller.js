@@ -23,7 +23,10 @@ exports.rateCard = async (req, res, next) => {
 
 exports.requestVerificationOtp = async (req, res, next) => {
   try {
-    const result = await otpService.requestOtp(req.body);
+    const result = await otpService.requestOtp({
+      ...req.body,
+      product: req.params.product,
+    });
     res.json({ success: true, message: "OTP sent", ...result });
   } catch (error) {
     next(error);
@@ -32,7 +35,10 @@ exports.requestVerificationOtp = async (req, res, next) => {
 
 exports.verifyVerificationOtp = async (req, res, next) => {
   try {
-    const result = await otpService.verifyOtp(req.body);
+    const result = await otpService.verifyOtp({
+      ...req.body,
+      product: req.params.product,
+    });
     res.json({ success: true, message: "Mobile verified", ...result });
   } catch (error) {
     next(error);
