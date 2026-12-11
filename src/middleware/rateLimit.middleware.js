@@ -113,17 +113,6 @@ const eligibilityLimiter = rateLimit({
   },
 });
 
-const eligibilityOtpRequestLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: "Too many OTP requests. Please try again later.",
-  },
-});
-
 const eligibilityOtpVerifyLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 10,
@@ -143,6 +132,5 @@ module.exports = {
   contactLimiter,
   captchaLimiter,
   eligibilityLimiter,
-  eligibilityOtpRequestLimiter,
   eligibilityOtpVerifyLimiter,
 };
