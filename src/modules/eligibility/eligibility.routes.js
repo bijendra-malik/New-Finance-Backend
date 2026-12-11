@@ -8,7 +8,6 @@ const handleValidationErrors = require("../../middleware/validation.middleware")
 const eligibilityVerification = require("./eligibilityVerification.middleware");
 const {
   eligibilityLimiter,
-  eligibilityOtpRequestLimiter,
   eligibilityOtpVerifyLimiter,
 } = require("../../middleware/rateLimit.middleware");
 const { MOBILE_PATTERN } = require("../loans/shared/helpers");
@@ -32,7 +31,6 @@ scoped route par path ka product hi final hota hai.
 router.get("/rate-card", controller.rateCard);
 router.post(
   "/verification/request-otp",
-  eligibilityOtpRequestLimiter,
   [
     body("mobile").trim().matches(MOBILE_PATTERN).withMessage("Enter a valid 10-digit mobile number"),
     body("email").trim().isEmail().withMessage("Enter a valid email address"),
