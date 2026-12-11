@@ -682,9 +682,12 @@ const createEligibilityCheck = async (body = {}, productKey, verifiedIdentity) =
   if (
     !verifiedIdentity ||
     input.applicant.mobile !== verifiedIdentity.mobile ||
-    input.applicant.email !== verifiedIdentity.email
+    input.applicant.email !== verifiedIdentity.email ||
+    input.product.key !== verifiedIdentity.productKey
   ) {
-    const error = new Error("Eligibility contact details must match the verified mobile and email");
+    const error = new Error(
+      "Eligibility details must match the verified mobile, email, and loan product",
+    );
     error.statusCode = 403;
     throw error;
   }
