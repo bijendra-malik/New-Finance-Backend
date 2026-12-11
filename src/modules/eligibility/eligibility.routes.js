@@ -2,10 +2,10 @@ const router = require("express").Router();
 
 const controller = require("./eligibility.controller");
 const { PRODUCTS } = require("./engine/core");
-const { productSlug } = require("./eligibility.input");
+const { productSlug, resolveProduct } = require("./eligibility.input");
 const { body } = require("express-validator");
 const handleValidationErrors = require("../../middleware/validation.middleware");
-const eligibilityVerification = require("./eligibilityVerification.middleware");
+const requireEligibilityVerification = require("./eligibilityVerification.middleware");
 const {
   eligibilityLimiter,
   eligibilityOtpVerifyLimiter,
@@ -17,6 +17,8 @@ const { MOBILE_PATTERN } = require("../loans/shared/helpers");
 Public eligibility API — mounted at /api/eligibility
 
   GET  /rate-card          13 products: ROI, max tenure, min loan, formula
+  POST /verification/request-otp  mobile + email + product; OTP quota is phone/product scoped
+  POST /verification/verify-otp   mobile + email + product + OTP
   POST /check              flat form body + `product`
   POST /calculator/:slug   product-scoped; body me `product` ki zaroorat nahi
 
@@ -34,6 +36,13 @@ router.post(
   [
     body("mobile").trim().matches(MOBILE_PATTERN).withMessage("Enter a valid 10-digit mobile number"),
     body("email").trim().isEmail().withMessage("Enter a valid email address"),
+    body("product")
+      .trim()
+      .notEmpty()
+      .withMessage("Select a loan product")
+      .bail()
+      .custom((value) => Boolean(resolveProduct(value)))
+      .withMessage("Select a valid loan product"),
     handleValidationErrors,
   ],
   controller.requestVerificationOtp,
@@ -45,18 +54,30 @@ router.post(
     body("mobile").trim().matches(MOBILE_PATTERN).withMessage("Enter a valid 10-digit mobile number"),
     body("email").trim().isEmail().withMessage("Enter a valid email address"),
     body("otp").trim().matches(/^\d{6}$/).withMessage("Enter a valid 6-digit OTP"),
+    body("product")
+      .trim()
+      .notEmpty()
+      .withMessage("Select a loan product")
+      .bail()
+      .custom((value) => Boolean(resolveProduct(value)))
+      .withMessage("Select a valid loan product"),
     handleValidationErrors,
   ],
   controller.verifyVerificationOtp,
 );
-router.post("/check", eligibilityLimiter, eligibilityVerification, controller.check);
+router.post(
+  "/check",
+  eligibilityLimiter,
+  requireEligibilityVerification(),
+  controller.check,
+);
 
 /* Ek hi handler, har product ka apna URL — PRODUCTS hi single source hai. */
 for (const product of PRODUCTS) {
   router.post(
     `/calculator/${productSlug(product.key)}`,
     eligibilityLimiter,
-    eligibilityVerification,
+    requireEligibilityVerification(product.key),
     controller.checkProduct(product.key),
   );
 }
