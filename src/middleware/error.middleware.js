@@ -40,6 +40,7 @@ module.exports = (err, req, res, next) => {
 
     };
 
+    if (typeof err.code === "string") response.code = err.code;
     if (err.retryAfter) response.retryAfter = err.retryAfter;
 
     res.status(statusCode).json(response);
