@@ -5,7 +5,6 @@ const EligibilityOtp = require("./eligibilityOtp.model");
 const sendOTP = require("../../utils/sendOTP");
 
 const OTP_TTL_MS = 5 * 60 * 1000;
-const REQUEST_COOLDOWN_MS = 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const TOKEN_TTL_SECONDS = 15 * 60;
 const TOKEN_ISSUER = "indexia-finance";
@@ -72,11 +71,6 @@ const requestOtp = async (identityInput = {}) => {
   }
 
   const now = new Date();
-  const previous = await EligibilityOtp.findOne({ mobile }).lean();
-  if (previous && now.getTime() - new Date(previous.requestedAt).getTime() < REQUEST_COOLDOWN_MS) {
-    throw httpError(429, "Please wait before requesting another OTP");
-  }
-
   const otp = makeOtp();
   const challenge = await EligibilityOtp.findOneAndUpdate(
     { mobile },
