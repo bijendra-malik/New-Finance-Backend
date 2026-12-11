@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const eligibilityOtpSchema = new mongoose.Schema({
   mobile: { type: String, required: true, trim: true, unique: true },
+  productKey: { type: String, required: true, trim: true },
   email: { type: String, required: true, trim: true, lowercase: true },
   otpHash: { type: String, required: true },
   attempts: { type: Number, default: 0, min: 0 },
