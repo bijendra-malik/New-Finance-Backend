@@ -3,10 +3,15 @@ jest.mock("../src/modules/eligibility/eligibilityOtp.model", () => ({
   findOneAndUpdate: jest.fn(),
   deleteOne: jest.fn(),
 }));
+jest.mock("../src/modules/eligibility/eligibilityOtpQuota.model", () => ({
+  findOneAndUpdate: jest.fn(),
+  updateOne: jest.fn(),
+}));
 jest.mock("../src/utils/sendOTP", () => jest.fn());
 
 const jwt = require("jsonwebtoken");
 const EligibilityOtp = require("../src/modules/eligibility/eligibilityOtp.model");
+const EligibilityOtpQuota = require("../src/modules/eligibility/eligibilityOtpQuota.model");
 const sendOTP = require("../src/utils/sendOTP");
 const { requestOtp, verifyOtp } = require("../src/modules/eligibility/eligibilityOtp.service");
 const requireEligibilityVerification = require("../src/modules/eligibility/eligibilityVerification.middleware");
@@ -15,6 +20,7 @@ const eligibilityService = require("../src/modules/eligibility/eligibility.servi
 const identity = {
   mobile: "9876543210",
   email: "applicant@example.com",
+  product: "personal",
 };
 
 describe("eligibility OTP verification", () => {
@@ -24,6 +30,15 @@ describe("eligibility OTP verification", () => {
     process.env.JWT_SECRET = "eligibility-otp-test-secret";
     process.env.STATIC_OTP = "123456";
     sendOTP.mockResolvedValue(true);
+    EligibilityOtpQuota.findOneAndUpdate.mockImplementation((filter, pipeline) => {
+      const requestId = pipeline[0].$set.lastRequestId.$cond[1];
+      const request = pipeline[0].$set.requests.$let.in.$cond[1].$concatArrays[1].$literal[0];
+      return Promise.resolve({
+        lastRequestId: requestId,
+        requests: [request],
+      });
+    });
+    EligibilityOtpQuota.updateOne.mockResolvedValue({ modifiedCount: 1 });
   });
 
   it("stores an OTP hash and returns the full mobile number", async () => {
@@ -43,12 +58,18 @@ describe("eligibility OTP verification", () => {
       { mobile: identity.mobile },
       {
         $set: expect.objectContaining({
+          productKey: "personal",
           email: identity.email,
           attempts: 0,
           otpHash: expect.not.stringContaining("123456"),
         }),
       },
       expect.objectContaining({ upsert: true, new: true }),
+    );
+    expect(EligibilityOtpQuota.findOneAndUpdate).toHaveBeenCalledWith(
+      { mobile: identity.mobile },
+      expect.any(Array),
+      expect.objectContaining({ upsert: true, updatePipeline: true }),
     );
     expect(sendOTP).toHaveBeenCalledWith(identity.mobile, "123456");
   });
@@ -65,14 +86,59 @@ describe("eligibility OTP verification", () => {
     expect(sendOTP).toHaveBeenCalledWith(identity.mobile, "123456");
   });
 
-  it("allows another OTP request for the same mobile and email", async () => {
+  it("allows up to three OTP sends for the same product", async () => {
     EligibilityOtp.findOneAndUpdate.mockResolvedValue({ _id: "challenge-1" });
 
     await requestOtp(identity);
     await requestOtp(identity);
+    await requestOtp(identity);
 
-    expect(EligibilityOtp.findOneAndUpdate).toHaveBeenCalledTimes(2);
-    expect(sendOTP).toHaveBeenCalledTimes(2);
+    expect(EligibilityOtpQuota.findOneAndUpdate).toHaveBeenCalledTimes(3);
+    expect(sendOTP).toHaveBeenCalledTimes(3);
+  });
+
+  it("blocks a fourth OTP send for the same product and returns its retry time", async () => {
+    const now = Date.now();
+    const previousRequests = [9, 8, 7].map((daysAgo, index) => ({
+      requestId: `request-${index}`,
+      productKey: "personal",
+      requestedAt: new Date(now - daysAgo * 24 * 60 * 60 * 1000),
+    }));
+    EligibilityOtpQuota.findOneAndUpdate.mockResolvedValue({
+      lastRequestId: null,
+      requests: previousRequests,
+    });
+
+    await expect(requestOtp(identity)).rejects.toMatchObject({
+      statusCode: 429,
+      code: "ELIGIBILITY_OTP_LIMIT",
+      retryAfter: {
+        availableAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+      },
+    });
+    expect(sendOTP).not.toHaveBeenCalled();
+  });
+
+  it("blocks a fourth distinct product until the oldest product slot expires", async () => {
+    const now = Date.now();
+    const previousRequests = [
+      { requestId: "personal", productKey: "personal", requestedAt: new Date(now - 9 * 86400000) },
+      { requestId: "home", productKey: "home", requestedAt: new Date(now - 8 * 86400000) },
+      { requestId: "vehicle", productKey: "vehicleLoan", requestedAt: new Date(now - 7 * 86400000) },
+    ];
+    EligibilityOtpQuota.findOneAndUpdate.mockResolvedValue({
+      lastRequestId: null,
+      requests: previousRequests,
+    });
+
+    await expect(requestOtp({ ...identity, product: "goldLoan" })).rejects.toMatchObject({
+      statusCode: 429,
+      code: "ELIGIBILITY_OTP_LIMIT",
+      retryAfter: {
+        availableAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+      },
+    });
+    expect(sendOTP).not.toHaveBeenCalled();
   });
 
   it("consumes a valid OTP once and issues a short-lived token", async () => {
@@ -86,6 +152,7 @@ describe("eligibility OTP verification", () => {
     const challenge = {
       _id: "challenge-1",
       mobile: identity.mobile,
+      productKey: "personal",
       email: identity.email,
       otpHash: saved.otpHash,
       attempts: 0,
@@ -107,6 +174,7 @@ describe("eligibility OTP verification", () => {
       purpose: "eligibility-verification",
       mobile: identity.mobile,
       email: identity.email,
+      productKey: "personal",
     });
     expect(result).toMatchObject({
       mobile: identity.mobile,
@@ -123,6 +191,7 @@ describe("eligibility OTP verification", () => {
       message: "Eligibility OTP delivery is not configured",
     });
     expect(EligibilityOtp.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(EligibilityOtpQuota.findOneAndUpdate).not.toHaveBeenCalled();
     expect(sendOTP).not.toHaveBeenCalled();
   });
 
@@ -152,7 +221,7 @@ describe("eligibility OTP verification", () => {
     const req = { get: jest.fn().mockReturnValue("") };
     const res = { status: jest.fn(() => ({ json })) };
 
-    requireEligibilityVerification(req, res, next);
+    requireEligibilityVerification()(req, res, next);
 
     expect(res.status).toHaveBeenCalledWith(401);
     expect(json).toHaveBeenCalledWith(
@@ -163,7 +232,12 @@ describe("eligibility OTP verification", () => {
 
   it("accepts a token with eligibility purpose and expected audience", () => {
     const token = jwt.sign(
-      { purpose: "eligibility-verification", ...identity },
+      {
+        purpose: "eligibility-verification",
+        mobile: identity.mobile,
+        email: identity.email,
+        productKey: "personal",
+      },
       process.env.JWT_SECRET,
       {
         expiresIn: "5m",
@@ -172,12 +246,49 @@ describe("eligibility OTP verification", () => {
       },
     );
     const next = jest.fn();
-    const req = { get: jest.fn().mockReturnValue(`Bearer ${token}`) };
+    const req = {
+      body: { product: "personal" },
+      get: jest.fn().mockReturnValue(`Bearer ${token}`),
+    };
 
-    requireEligibilityVerification(req, {}, next);
+    requireEligibilityVerification()(req, {}, next);
 
-    expect(req.eligibilityIdentity).toEqual(identity);
+    expect(req.eligibilityIdentity).toEqual({
+      mobile: identity.mobile,
+      email: identity.email,
+      productKey: "personal",
+    });
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not allow a verified product token to check another product", () => {
+    const token = jwt.sign(
+      {
+        purpose: "eligibility-verification",
+        mobile: identity.mobile,
+        email: identity.email,
+        productKey: "personal",
+      },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: "5m",
+        issuer: "indexia-finance",
+        audience: "eligibility-calculator",
+      },
+    );
+    const json = jest.fn();
+    const next = jest.fn();
+    const req = {
+      body: { product: "home" },
+      get: jest.fn().mockReturnValue(`Bearer ${token}`),
+    };
+
+    requireEligibilityVerification()(req, { status: jest.fn(() => ({ json })) }, next);
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "ELIGIBILITY_PRODUCT_MISMATCH" }),
+    );
+    expect(next).not.toHaveBeenCalled();
   });
 
   it("rejects eligibility submission when contacts differ from verified identity", async () => {
@@ -194,7 +305,11 @@ describe("eligibility OTP verification", () => {
           existingEmi: 10000,
         },
         "personal",
-        { ...identity, email: "different@example.com" },
+        {
+          mobile: identity.mobile,
+          email: "different@example.com",
+          productKey: "personal",
+        },
       ),
     ).rejects.toMatchObject({ statusCode: 403 });
   });
