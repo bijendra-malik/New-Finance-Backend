@@ -1,9 +1,10 @@
 const jwt = require("jsonwebtoken");
+const { resolveProduct } = require("./eligibility.input");
 
 const TOKEN_ISSUER = "indexia-finance";
 const TOKEN_AUDIENCE = "eligibility-calculator";
 
-module.exports = (req, res, next) => {
+module.exports = (routeProductKey) => (req, res, next) => {
   const authorization = req.get("authorization") || "";
   const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) {
@@ -22,12 +23,28 @@ module.exports = (req, res, next) => {
     if (
       claims.purpose !== "eligibility-verification" ||
       typeof claims.mobile !== "string" ||
-      typeof claims.email !== "string"
+      typeof claims.email !== "string" ||
+      typeof claims.productKey !== "string"
     ) {
       throw new Error("Invalid eligibility verification token");
     }
 
-    req.eligibilityIdentity = { mobile: claims.mobile, email: claims.email };
+    const requestedProduct = resolveProduct(
+      routeProductKey || req.body.product || req.body.productCode || req.body.loanProduct,
+    );
+    if (!requestedProduct || requestedProduct.key !== claims.productKey) {
+      return res.status(403).json({
+        success: false,
+        code: "ELIGIBILITY_PRODUCT_MISMATCH",
+        message: "Verify your mobile for this loan product before checking eligibility",
+      });
+    }
+
+    req.eligibilityIdentity = {
+      mobile: claims.mobile,
+      email: claims.email,
+      productKey: claims.productKey,
+    };
     return next();
   } catch (error) {
     return res.status(401).json({
