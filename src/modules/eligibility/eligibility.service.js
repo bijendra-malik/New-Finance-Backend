@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 
 const { EligibilityCheck } = require("./eligibility.model");
+const Admin = require("../admin/admin.model");
 const { rateCard, calculateEligibility } = require("./eligibility.rules");
 const { normalizeInput, resolveProduct, legacyCodeFor, text } = require("./eligibility.input");
 const {
@@ -298,7 +299,7 @@ const toCheckView = (doc) => {
         }
       : null;
 
-  return compact({
+  const view = compact({
     id: String(item._id || item.id || ""),
     checkNo: item.checkNo || null,
     name: item.name || "",
@@ -370,7 +371,26 @@ const toCheckView = (doc) => {
 
     source: item.source || "",
     checkedAt: item.createdAt || null,
+    assignedTo: item.assignedAdmin
+      ? {
+          id: String(item.assignedAdmin._id || item.assignedAdmin),
+          name: item.assignedAdmin.name || "",
+          email: item.assignedAdmin.email || "",
+          role: item.assignedAdmin.role || "",
+        }
+      : null,
+    assignedBy: item.assignedBy
+      ? {
+          id: String(item.assignedBy._id || item.assignedBy),
+          name: item.assignedBy.name || "",
+        }
+      : null,
+    assignedAt: item.assignedAt || null,
   });
+  view.assignedTo = view.assignedTo || null;
+  view.assignedBy = view.assignedBy || null;
+  view.assignedAt = view.assignedAt || null;
+  return view;
 };
 
 /* Website card fields plus the secured-property breakdown used by the UI. */
@@ -830,16 +850,30 @@ const buildFilter = ({ search, product, eligible, from, to } = {}) => {
   return filter;
 };
 
-const listEligibilityChecks = async (filters = {}) => {
+const isSuperAdmin = (admin) => admin?.role === "SuperAdmin";
+
+const scopedFilter = (filter, admin) => {
+  if (isSuperAdmin(admin)) return filter;
+  if (!admin?.id || !["Admin", "SubAdmin"].includes(admin.role)) {
+    const error = new Error("Admin access is required");
+    error.statusCode = 403;
+    throw error;
+  }
+  return { ...filter, assignedAdmin: new mongoose.Types.ObjectId(admin.id) };
+};
+
+const listEligibilityChecks = async (filters = {}, admin) => {
   const safeLimit = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(filters.limit) || 25));
   const safePage = Math.max(1, Number(filters.page) || 1);
-  const filter = buildFilter(filters);
+  const filter = scopedFilter(buildFilter(filters), admin);
 
   const [docs, total] = await Promise.all([
     EligibilityCheck.find(filter)
       .sort({ createdAt: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
+      .populate("assignedAdmin", "name email role")
+      .populate("assignedBy", "name")
       .lean(),
     EligibilityCheck.countDocuments(filter),
   ]);
@@ -857,10 +891,16 @@ const listEligibilityChecks = async (filters = {}) => {
 Admin drawer: ek check ka poora record.
 Invalid / purani id par bhi 404 milta hai — mongoose ka cast error 500 na bane.
 */
-const getEligibilityCheck = async (id) => {
+const getEligibilityCheck = async (id, admin) => {
   if (!mongoose.isValidObjectId(id)) throw notFound();
 
-  const doc = await EligibilityCheck.findById(id).lean();
+  const filter = isSuperAdmin(admin)
+    ? { _id: id }
+    : { _id: id, ...scopedFilter({}, admin) };
+  const doc = await EligibilityCheck.findOne(filter)
+    .populate("assignedAdmin", "name email role")
+    .populate("assignedBy", "name")
+    .lean();
   if (!doc) throw notFound();
 
   const outcome = { ...(doc.outcome || {}) };
@@ -873,6 +913,55 @@ const getEligibilityCheck = async (id) => {
   });
 };
 
+const listEligibilityAssignees = async () =>
+  Admin.find({
+    role: { $in: ["Admin", "SubAdmin"] },
+    isActive: true,
+  })
+    .select("name email role loginId")
+    .sort({ name: 1 })
+    .lean();
+
+const assignEligibilityCheck = async (id, adminId, actorId) => {
+  if (!mongoose.isValidObjectId(id)) throw notFound();
+  if (adminId !== null && !mongoose.isValidObjectId(adminId)) {
+    const error = new Error("A valid adminId or null is required");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const check = await EligibilityCheck.findById(id);
+  if (!check) throw notFound();
+
+  if (adminId === null) {
+    check.assignedAdmin = null;
+    check.assignedBy = null;
+    check.assignedAt = null;
+  } else {
+    const assignee = await Admin.findOne({
+      _id: adminId,
+      role: { $in: ["Admin", "SubAdmin"] },
+      isActive: true,
+    }).select("_id");
+    if (!assignee) {
+      const error = new Error("Choose an active Admin or SubAdmin");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    check.assignedAdmin = assignee._id;
+    check.assignedBy = actorId;
+    check.assignedAt = new Date();
+  }
+
+  await check.save();
+  const updated = await EligibilityCheck.findById(id)
+    .populate("assignedAdmin", "name email role")
+    .populate("assignedBy", "name")
+    .lean();
+  return toCheckView(updated);
+};
+
 /* Permanent delete — route already super-admin only hai, isliye kuch return nahi karta. */
 const deleteEligibilityCheck = async (id) => {
   if (!mongoose.isValidObjectId(id)) throw notFound();
@@ -881,18 +970,20 @@ const deleteEligibilityCheck = async (id) => {
 };
 
 /* Dashboard ke top cards + product-wise breakdown. */
-const eligibilityCheckStats = async () => {
+const eligibilityCheckStats = async (admin) => {
+  const filter = scopedFilter({}, admin);
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
   const [total, eligible, notEligible, today, todayEligible, byProduct, income] =
     await Promise.all([
-      EligibilityCheck.countDocuments(),
-      EligibilityCheck.countDocuments({ eligible: true }),
-      EligibilityCheck.countDocuments({ eligible: false }),
-      EligibilityCheck.countDocuments({ createdAt: { $gte: startOfToday } }),
-      EligibilityCheck.countDocuments({ eligible: true, createdAt: { $gte: startOfToday } }),
+      EligibilityCheck.countDocuments(filter),
+      EligibilityCheck.countDocuments({ ...filter, eligible: true }),
+      EligibilityCheck.countDocuments({ ...filter, eligible: false }),
+      EligibilityCheck.countDocuments({ ...filter, createdAt: { $gte: startOfToday } }),
+      EligibilityCheck.countDocuments({ ...filter, eligible: true, createdAt: { $gte: startOfToday } }),
       EligibilityCheck.aggregate([
+        { $match: filter },
         {
           $group: {
             _id: "$productCode",
@@ -904,6 +995,7 @@ const eligibilityCheckStats = async () => {
         { $sort: { total: -1 } },
       ]),
       EligibilityCheck.aggregate([
+        { $match: filter },
         { $group: { _id: null, avgNetIncome: { $avg: "$netIncome" } } },
       ]),
     ]);
@@ -931,6 +1023,8 @@ module.exports = {
   toPublicResult,
   createEligibilityCheck,
   getEligibilityCheck,
+  listEligibilityAssignees,
+  assignEligibilityCheck,
   deleteEligibilityCheck,
   listEligibilityChecks,
   eligibilityCheckStats,
