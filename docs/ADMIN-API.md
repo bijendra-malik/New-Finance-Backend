@@ -292,6 +292,26 @@ token, frontend ke dropdown/pincode-autofill ke liye, `modules/masters/master.ro
 se mount hota hai). Admin wala `/api/admin/masters/location/...` wahi data edit karta hai;
 dono ko mix na karo — admin endpoints par token chahiye, public par nahi.
 
+### J. Eligibility checks — `/api/admin/eligibility-checks`
+
+Super Admin all checks dekh sakta hai, active Admin/SubAdmin ko assign ya
+unassign kar sakta hai. Assigned Admin/SubAdmin ko sirf apne assigned checks
+milte hain. Har request par admin token zaroori hai.
+
+| Method | Path | Access | Kaam |
+|---|---|---|---|
+| GET | `/stats` | Super Admin / Admin / SubAdmin | Super Admin ke liye global stats; baaki ke liye assigned checks ke stats |
+| GET | `/` | Super Admin / Admin / SubAdmin | checks list; `?search=&product=&eligible=&from=&to=&page=&limit=` |
+| GET | `/assignees` | Super Admin | active Admin/SubAdmin assignment options |
+| PATCH | `/:id/assignment` | Super Admin | `{ "adminId": "<adminId>" }` assign; `{ "adminId": null }` unassign |
+| GET | `/:id` | Super Admin / assigned Admin/SubAdmin | check detail; doosre admin ka record 404 deta hai |
+| DELETE | `/:id` | Super Admin | check permanently delete |
+
+Assignment updates `assignedTo`, `assignedBy` and `assignedAt` on the check.
+Deleted admin ke assigned checks unassign ho jaate hain. Team page admin accounts
+and their general access manage karta hai; eligibility assignment dropdown
+eligibility-checks queue me hona chahiye.
+
 ---
 
 ## 3. Ready examples (yahi live chalaye the)
@@ -361,6 +381,10 @@ Authorization: Bearer {{adminToken}}
 8. **Franchise customers** — network-wide view (franchise-wise count + customer detail).
 9. **Masters** — dropdown values, banks, aur location master (continent → country →
    state → city → pincode).
+10. **Eligibility Checks** — Super Admin global queue/stats with assignee dropdown;
+    assign each check to an active Admin/SubAdmin. Assigned admins see only their
+    own checks. Show customer, product, eligibility estimate and check time; do not
+    expose OTP values or verification tokens.
 
 ---
 
