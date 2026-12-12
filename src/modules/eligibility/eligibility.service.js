@@ -918,7 +918,7 @@ const listEligibilityAssignees = async () =>
     role: { $in: ["Admin", "SubAdmin"] },
     isActive: true,
   })
-    .select("name email role loginId")
+    .select("name email role loginId loanAccess")
     .sort({ name: 1 })
     .lean();
 

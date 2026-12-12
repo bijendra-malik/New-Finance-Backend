@@ -19,7 +19,7 @@ const PRODUCT_ACCESS_SLUGS = {
   filmFunding: "film-funding",
 };
 
-const MODULE_ACCESS_KEYS = ["customers", "franchises"];
+const MODULE_ACCESS_KEYS = ["customers", "franchises", "eligibility"];
 const MODULE_ACCESS_ALL = "all";
 
 const {
