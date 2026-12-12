@@ -35,6 +35,46 @@ const personalDetailsRules = (config) => {
     chain.push(body("residenceStatus").trim().notEmpty().withMessage("Residence status is required"));
   }
 
+  if (config.coApplicantDetails) {
+    chain.push(
+      body("coApplicantFullName")
+        .optional({ values: "falsy" })
+        .trim()
+        .isLength({ min: 1, max: 120 })
+        .withMessage("Co-applicant name must be between 1 and 120 characters"),
+      body("coApplicantMobile")
+        .optional({ values: "falsy" })
+        .trim()
+        .matches(MOBILE_PATTERN)
+        .withMessage("Enter a valid 10-digit co-applicant mobile number"),
+      body("coApplicantEmail")
+        .optional({ values: "falsy" })
+        .trim()
+        .isEmail()
+        .withMessage("Enter a valid co-applicant email address"),
+      body("coApplicantDob")
+        .optional({ values: "falsy" })
+        .isISO8601()
+        .withMessage("Enter a valid co-applicant date of birth"),
+      body("coApplicantPan")
+        .optional({ values: "falsy" })
+        .trim()
+        .toUpperCase()
+        .matches(PAN_PATTERN)
+        .withMessage("Enter a valid co-applicant PAN number"),
+      body("coApplicantIncome")
+        .optional({ values: "falsy" })
+        .isFloat({ min: 0 })
+        .withMessage("Co-applicant income must be a non-negative number")
+        .toFloat(),
+      body("coApplicantEmi")
+        .optional({ values: "falsy" })
+        .isFloat({ min: 0 })
+        .withMessage("Co-applicant EMI must be a non-negative number")
+        .toFloat()
+    );
+  }
+
   return chain;
 };
 
