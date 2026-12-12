@@ -103,13 +103,12 @@ hi nahi kar sakta.
 router.use("/franchise-customers", adminAuth, requireModuleAccess("franchises"), require("./franchiseCustomer.routes"));
 
 /*
-Website eligibility calculator ke checks (kisne check kiya, eligible tha ya
-nahi). PII hai aur poora network-level data hai, isliye super admin only.
+Website eligibility checks contain PII. Super admins manage assignments;
+regular admins and sub admins can see only checks assigned to themselves.
 */
 router.use(
   "/eligibility-checks",
   adminAuth,
-  requireSuperAdmin,
   require("./eligibilityCheck.routes")
 );
 
