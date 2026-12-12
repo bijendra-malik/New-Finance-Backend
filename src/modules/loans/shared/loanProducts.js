@@ -3,8 +3,9 @@ const { EMPLOYMENT_TYPES } = require("../../../constants/employmentTypes");
 /**
  * Loan product registry — the single place where a product's behaviour is defined.
  *
- * Every product shares the same three sections:
+ * Every product shares the core sections:
  *   Income Details · Existing Loan Exposure · Personal Details
+ * Selected secured products also have optional Co-Applicant Details.
  * Only "Loan Requirements" differ per product (`loanRequirements` below),
  * so adding a new product means adding one block here + its requirement files
  * inside the product folder (modules/loans/<product>/<name>.requirements.*.js).
@@ -80,6 +81,7 @@ const LOAN_PRODUCTS = {
     employmentTypeMessage: "Employment type is invalid",
     income: "employment",
     personalDetailsRequired: true,
+    coApplicantDetails: true,
     exposureRequired: false,
     loanRequirements: "buyingProperty",
     loanAmountMin: 1,
@@ -102,6 +104,7 @@ const LOAN_PRODUCTS = {
     employmentTypeMessage: "Employment type is invalid",
     income: "employment",
     personalDetailsRequired: true,
+    coApplicantDetails: true,
     exposureRequired: false,
     loanRequirements: "commercialPurchase",
     loanAmountMin: 1,
@@ -124,6 +127,7 @@ const LOAN_PRODUCTS = {
     employmentTypeMessage: "Employment type is invalid",
     income: "employment",
     personalDetailsRequired: true,
+    coApplicantDetails: true,
     exposureRequired: true,
     loanRequirements: "collateralProperty",
     loanAmountMin: 1,
@@ -145,6 +149,7 @@ const LOAN_PRODUCTS = {
     employmentTypeMessage: "Employment type is invalid",
     income: "employment",
     personalDetailsRequired: true,
+    coApplicantDetails: true,
     exposureRequired: true,
     // Same "collateral property" section as LAP — shared, not duplicated.
     loanRequirements: "collateralProperty",
@@ -167,6 +172,7 @@ const LOAN_PRODUCTS = {
     employmentTypeMessage: "Employment type is invalid",
     income: "employment",
     personalDetailsRequired: true,
+    coApplicantDetails: true,
     exposureRequired: true,
     // Same "collateral property" section as LAP / Working Capital — shared, not duplicated.
     loanRequirements: "collateralProperty",
@@ -284,6 +290,7 @@ const LOAN_PRODUCTS = {
     employmentTypeMessage: "Employment type is invalid",
     income: "employment",
     personalDetailsRequired: true,
+    coApplicantDetails: true,
     exposureRequired: false,
     loanRequirements: "balanceTransfer",
     loanAmountMin: 1,
@@ -328,6 +335,7 @@ const LOAN_PRODUCTS = {
     employmentTypeMessage: "Employment type is invalid",
     income: "employment",
     personalDetailsRequired: true,
+    coApplicantDetails: true,
     exposureRequired: false,
     loanRequirements: "vehicleLoan",
     loanAmountMin: 1,
@@ -398,6 +406,7 @@ const LOAN_PRODUCTS = {
     employmentTypeMessage: "Employment type is invalid",
     income: "employment",
     personalDetailsRequired: true,
+    coApplicantDetails: true,
     exposureRequired: true,
     loanRequirements: "npaLoan",
     // An NPA application describes an EXISTING stressed account — no fresh
