@@ -95,7 +95,7 @@ GET /api/admin/eligibility-checks
 */
 exports.list = async (req, res, next) => {
   try {
-    const result = await service.listEligibilityChecks(req.query);
+    const result = await service.listEligibilityChecks(req.query, req.admin);
     res.json({ success: true, ...result });
   } catch (error) {
     next(error);
@@ -109,7 +109,31 @@ Admin drawer isko call karta hai — list row ka latest version.
 */
 exports.getOne = async (req, res, next) => {
   try {
-    res.json({ success: true, check: await service.getEligibilityCheck(req.params.id) });
+    res.json({
+      success: true,
+      check: await service.getEligibilityCheck(req.params.id, req.admin),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.assignees = async (req, res, next) => {
+  try {
+    res.json({ success: true, admins: await service.listEligibilityAssignees() });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.assign = async (req, res, next) => {
+  try {
+    const check = await service.assignEligibilityCheck(
+      req.params.id,
+      req.body.adminId,
+      req.admin.id,
+    );
+    res.json({ success: true, message: "Eligibility check assignment updated", check });
   } catch (error) {
     next(error);
   }
@@ -135,7 +159,7 @@ exports.remove = async (req, res, next) => {
 /* Dashboard cards + product breakdown (super admin) */
 exports.stats = async (req, res, next) => {
   try {
-    res.json({ success: true, stats: await service.eligibilityCheckStats() });
+    res.json({ success: true, stats: await service.eligibilityCheckStats(req.admin) });
   } catch (error) {
     next(error);
   }
