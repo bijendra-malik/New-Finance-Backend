@@ -192,6 +192,29 @@ POST /api/customer/loan-apply      Authorization: Bearer <TOKEN>
         "draft": { "draftId": "…", "expiresAt": "…" } }
 ```
 
+Within the existing **Personal Details** section, **Home Loan, LAP, Home-Loan
+Balance Transfer, Vehicle Loan, Commercial Purchase, secured Working Capital,
+OD/CC Limit, and NPA Loan** may also send these optional top-level co-applicant
+fields:
+
+```json
+{
+  "coApplicantFullName": "Aarav Sharma",
+  "coApplicantMobile": "9876543211",
+  "coApplicantEmail": "aarav@example.com",
+  "coApplicantDob": "1990-04-15",
+  "coApplicantPan": "ABCDE1234F",
+  "coApplicantIncome": 65000,
+  "coApplicantEmi": 8000
+}
+```
+
+Each field is optional. If sent, mobile, email, DOB, PAN, and non-negative
+income/EMI values are validated. These values appear in the response's existing
+`personalDetails` section. The frontend should show the fields only for the
+listed products (and for Home Loan when the selected balance transfer is a home
+loan); other product applications do not store them.
+
 Form temporary draft ke roop me 24 ghante tak rakha jaata hai; is request par final
 loan application create nahi hoti. `draftId` response se lekar credit-score request
 mein bhejein:
