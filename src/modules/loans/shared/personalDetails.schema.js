@@ -31,8 +31,30 @@ const requiredPersonalDetailsFields = {
 
 const PERSONAL_DETAILS_FIELD_NAMES = Object.keys(requiredPersonalDetailsFields);
 
+const CO_APPLICANT_FIELD_NAMES = [
+  "coApplicantFullName",
+  "coApplicantMobile",
+  "coApplicantEmail",
+  "coApplicantDob",
+  "coApplicantPan",
+  "coApplicantIncome",
+  "coApplicantEmi",
+];
+
+const coApplicantDetailsFields = {
+  coApplicantFullName: { type: String, trim: true, maxlength: 120 },
+  coApplicantMobile: { type: String, trim: true },
+  coApplicantEmail: { type: String, trim: true, lowercase: true },
+  coApplicantDob: { type: Date },
+  coApplicantPan: { type: String, trim: true, uppercase: true },
+  coApplicantIncome: { type: Number, min: 0 },
+  coApplicantEmi: { type: Number, min: 0 },
+};
+
 module.exports = {
   personalDetailsFields,
   requiredPersonalDetailsFields,
   PERSONAL_DETAILS_FIELD_NAMES,
+  CO_APPLICANT_FIELD_NAMES,
+  coApplicantDetailsFields,
 };
