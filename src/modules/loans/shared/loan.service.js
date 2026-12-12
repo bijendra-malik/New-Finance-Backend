@@ -17,6 +17,7 @@ const {
   EXPOSURE_FIELD_NAMES,
   MULTI_VALUE_EXPOSURE_FIELD_NAMES,
   PERSONAL_DETAILS_FIELD_NAMES,
+  CO_APPLICANT_FIELD_NAMES,
   SERVER_MANAGED_FIELD_NAMES,
   loanRequirementFieldNames,
   incomeFieldNamesForEmploymentType,
@@ -49,6 +50,7 @@ const dataFieldNames = (config, employmentType) => [
   ...incomeFieldNamesForEmploymentType(employmentType),
   ...EXPOSURE_FIELD_NAMES,
   ...PERSONAL_DETAILS_FIELD_NAMES,
+  ...(config.coApplicantDetails ? CO_APPLICANT_FIELD_NAMES : []),
 ];
 
 /** Fields a response may contain (client fields + the server-managed ones). */
@@ -64,20 +66,27 @@ shows them:
   1. Loan Requirements      -> loanAmount + loanTenure + this product's fields
   2. Income Details         -> employmentType + the income fields for it
   3. Existing Loan Exposure -> old EMI / old loan amounts
-  4. Personal Details       -> name, mobile, email, PAN, address
+  4. Personal Details       -> applicant details and optional co-applicant details
 */
-const sectionFieldNames = (config, employmentType) => ({
-  loanRequirements: [
-    // Products without an amount/tenure (Credit Card, NPA Loan) set the
-    // matching required flag to false — those fields then never appear here.
-    ...(config.loanAmountRequired !== false ? ["loanAmount"] : []),
-    ...(config.loanTenureRequired !== false ? ["loanTenure"] : []),
-    ...(config.loanRequirements ? loanRequirementFieldNames[config.loanRequirements] : []),
-  ],
-  incomeDetails: ["employmentType", ...incomeFieldNamesForEmploymentType(employmentType)],
-  existingLoanExposure: [...EXPOSURE_FIELD_NAMES],
-  personalDetails: [...PERSONAL_DETAILS_FIELD_NAMES],
-});
+const sectionFieldNames = (config, employmentType) => {
+  const sections = {
+    loanRequirements: [
+      // Products without an amount/tenure (Credit Card, NPA Loan) set the
+      // matching required flag to false — those fields then never appear here.
+      ...(config.loanAmountRequired !== false ? ["loanAmount"] : []),
+      ...(config.loanTenureRequired !== false ? ["loanTenure"] : []),
+      ...(config.loanRequirements ? loanRequirementFieldNames[config.loanRequirements] : []),
+    ],
+    incomeDetails: ["employmentType", ...incomeFieldNamesForEmploymentType(employmentType)],
+    existingLoanExposure: [...EXPOSURE_FIELD_NAMES],
+    personalDetails: [
+      ...PERSONAL_DETAILS_FIELD_NAMES,
+      ...(config.coApplicantDetails ? CO_APPLICANT_FIELD_NAMES : []),
+    ],
+  };
+
+  return sections;
+};
 
 /*
 Builds the section-wise view of a saved application.
@@ -85,8 +94,9 @@ Builds the section-wise view of a saved application.
 Sections list ONLY the fields the applicant actually filled, in dashboard
 order. A field that was never sent is omitted (not shown as `null`), and an
 "Other" free-text partner is hidden until it has a value — so the response
-stays clean and every key that IS present carries real data. All four
-section keys always exist (an untouched section is just `{}`).
+stays clean and every key that IS present carries real data. The standard
+sections always exist (an untouched section is just `{}`); co-applicant
+details are merged into `personalDetails` for supported products.
 */
 /*
 Server-managed helpers that are copied from the config but never belong to an
@@ -217,6 +227,12 @@ const buildLoanDocument = (productKey, body, userId, options = {}) => {
   dataFieldNames(config, employmentType).forEach((field) => {
     if (source[field] !== undefined) data[field] = source[field];
   });
+
+  if (config.coApplicantDetails) {
+    CO_APPLICANT_FIELD_NAMES.forEach((field) => {
+      if (data[field] === "" || data[field] === null) delete data[field];
+    });
+  }
 
   // Trim every string so stored values are clean whatever the client sends.
   Object.keys(data).forEach((field) => {
