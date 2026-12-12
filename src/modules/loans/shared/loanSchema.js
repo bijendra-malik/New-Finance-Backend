@@ -20,6 +20,8 @@ const {
   personalDetailsFields,
   requiredPersonalDetailsFields,
   PERSONAL_DETAILS_FIELD_NAMES,
+  CO_APPLICANT_FIELD_NAMES,
+  coApplicantDetailsFields,
 } = require("./personalDetails.schema");
 const {
   existingLoanExposureFields,
@@ -57,7 +59,7 @@ const { creditCardRequirementFields } = require("../credit-card/creditCard.requi
  *
  * This file says WHICH FIELDS each loan stores in MongoDB.
  * (The sibling loanValidator.js says which of those fields are valid —
- *  same names, same order, same three shared sections. Keep the two in sync.)
+ *  same names, same order, same shared sections. Keep the two in sync.)
  *
  * buildLoanSchema("home") joins these pieces, in this order:
  *
@@ -68,6 +70,7 @@ const { creditCardRequirementFields } = require("../credit-card/creditCard.requi
  *      incomeEmployment.schema.js      -> income fields (picked by config.income)
  *   4. existingLoanExposure.schema.js  -> old EMI + old loan amounts
  *   5. personalDetails.schema.js       -> name, mobile, email, PAN, address
+ *   6. personalDetails.schema.js      -> optional co-applicant fields on supported products
  *
  * WHERE IS "LOAN REQUIREMENTS" DEFINED? (the part that differs per product)
  * Every product folder is self-contained — see modules/loans/<product>/:
@@ -195,6 +198,7 @@ const buildLoanSchema = (productKey) => {
       ...incomeSections[config.income],
       ...existingLoanExposureFields,
       ...personalDetails,
+      ...(config.coApplicantDetails ? coApplicantDetailsFields : {}),
 
       // Channel linkage — null for a direct customer application, set when an
       // approved franchise submits on the customer's behalf.
@@ -239,6 +243,7 @@ module.exports = {
   ADMIN_REVIEW_FIELDS,
   ADMIN_REVIEW_FIELD_NAMES,
   PERSONAL_DETAILS_FIELD_NAMES,
+  CO_APPLICANT_FIELD_NAMES,
   EXPOSURE_FIELD_NAMES,
   MULTI_VALUE_EXPOSURE_FIELD_NAMES,
   loanRequirementFieldNames,
