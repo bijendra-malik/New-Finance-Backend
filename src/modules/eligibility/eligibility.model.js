@@ -92,6 +92,18 @@ const eligibilityCheckSchema = new mongoose.Schema(
     inputHash: { type: String, default: "", trim: true, index: true },
 
     source: { type: String, default: "website-eligibility-calculator", trim: true, maxlength: 80 },
+
+    assignedAdmin: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Admin",
+      default: null,
+    },
+    assignedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Admin",
+      default: null,
+    },
+    assignedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -101,6 +113,7 @@ eligibilityCheckSchema.index({ eligible: 1, createdAt: -1 });
 eligibilityCheckSchema.index({ productCode: 1, createdAt: -1 });
 eligibilityCheckSchema.index({ mobile: 1, createdAt: -1 });
 eligibilityCheckSchema.index({ mobile: 1, productKey: 1, inputHash: 1, createdAt: -1 });
+eligibilityCheckSchema.index({ assignedAdmin: 1, createdAt: -1 });
 eligibilityCheckSchema.index({ checkNo: 1 }, { unique: true, sparse: true });
 
 const EligibilityCheck = mongoose.model("EligibilityCheck", eligibilityCheckSchema);
