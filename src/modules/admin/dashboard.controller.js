@@ -68,7 +68,9 @@ const stats = async (req, res, next) => {
               User.find({ role: { $ne: USER_ROLE.FRANCHISE } })
                 .sort({ createdAt: -1 })
                 .limit(8)
-                .select("customerId name email mobile city state country isVerified isActive createdAt"),
+                /* `panNumber` / `package` / `lastLogin` feed the Recent Accounts
+                   table — the frontend no longer downloads the full customer list. */
+                .select("customerId name email mobile city state country panNumber package lastLogin isVerified isActive createdAt"),
             ]).then(([totalCustomers, activeCustomers, inactiveCustomers, verifiedCustomers, recentCustomers]) => ({
               totalCustomers,
               activeCustomers,
@@ -94,7 +96,7 @@ const stats = async (req, res, next) => {
               Franchise.find()
                 .sort({ createdAt: -1 })
                 .limit(8)
-                .select("franchiseId name fullName businessName contactPerson email mobile city state country franchiseStatus isVerified isActive createdAt"),
+                .select("franchiseId name fullName businessName contactPerson email mobile city state country panNumber package lastLogin franchiseStatus isVerified isActive createdAt"),
             ]).then(([
               totalFranchises,
               pendingFranchises,
