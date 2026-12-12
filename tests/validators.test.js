@@ -1356,3 +1356,91 @@ describe("masters pincode lookup (state -> city -> pincodes)", () => {
     await expect(masterService.listPincodeLocations()).resolves.toEqual(["gujarat::ahmedabad", "maharashtra::pune"]);
   });
 });
+
+describe("co-applicant details within personal details", () => {
+  const fields = [
+    "coApplicantFullName",
+    "coApplicantMobile",
+    "coApplicantEmail",
+    "coApplicantDob",
+    "coApplicantPan",
+    "coApplicantIncome",
+    "coApplicantEmi",
+  ];
+  const supportedProducts = [
+    "home",
+    "lap",
+    "balanceTransfer",
+    "vehicleLoan",
+    "commercialPurchase",
+    "workingCapital",
+    "odCcLimit",
+    "npaLoan",
+  ];
+
+  it("stores supported co-applicant fields alongside applicant personal details", () => {
+    const { buildLoanSchema } = require("../src/modules/loans/shared/loanSchema");
+    const { buildLoanDocument, sanitizeLoanResponse } = require("../src/modules/loans/shared/loan.service");
+
+    supportedProducts.forEach((product) => {
+      const schema = buildLoanSchema(product);
+      fields.forEach((field) => expect(schema.path(field)).toBeDefined());
+    });
+
+    ["personal", "business", "goldLoan", "educationLoan"].forEach((product) => {
+      const schema = buildLoanSchema(product);
+      fields.forEach((field) => expect(schema.path(field)).toBeUndefined());
+    });
+
+    const document = buildLoanDocument(
+      "home",
+      {
+        coApplicantFullName: "  Aarav Sharma ",
+        coApplicantMobile: "9876543211",
+        coApplicantEmail: "aarav@example.com",
+        coApplicantDob: "1990-04-15",
+        coApplicantPan: "ABCDE1234F",
+        coApplicantIncome: 65000,
+        coApplicantEmi: 8000,
+      },
+      "64f000000000000000000001"
+    );
+    const response = sanitizeLoanResponse("home", document);
+
+    expect(response.sections.personalDetails).toMatchObject({
+      coApplicantFullName: "Aarav Sharma",
+      coApplicantMobile: "9876543211",
+      coApplicantEmail: "aarav@example.com",
+      coApplicantIncome: 65000,
+      coApplicantEmi: 8000,
+    });
+    expect(response.sections).not.toHaveProperty("coApplicantDetails");
+
+    const personalLoan = buildLoanDocument(
+      "personal",
+      { loanAmount: 100000, loanTenure: 2, coApplicantFullName: "Not supported" },
+      "64f000000000000000000001"
+    );
+    expect(personalLoan).not.toHaveProperty("coApplicantFullName");
+  });
+
+  it("validates optional fields through Personal Details only for supported products", async () => {
+    const { buildApplyValidator } = require("../src/modules/loans/shared/loanValidator");
+    const homeResult = await runChain(buildApplyValidator("home"), {
+      coApplicantEmail: "not-an-email",
+    });
+    expect(homeResult.passed).toBe(false);
+    expect(
+      homeResult.body.errors.some((error) => error.msg === "Enter a valid co-applicant email address")
+    ).toBe(true);
+
+    const personalResult = await runChain(applyValidator, {
+      loanAmount: 100000,
+      loanTenure: 2,
+      fullName: "Test User",
+      mobile: "9876543210",
+      coApplicantEmail: "not-an-email",
+    });
+    expect(personalResult.passed).toBe(true);
+  });
+});
