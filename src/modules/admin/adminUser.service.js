@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const Admin = require("./admin.model");
 const User = require("../auth/user.model");
 const Franchise = require("../franchise/franchise.model");
+const { EligibilityCheck } = require("../eligibility/eligibility.model");
 const { MODELS } = require("../loans/shared/loanModels");
 const { isValidEmail } = require("../../utils/validators");
 const { LOAN_TYPE_SLUGS, LOAN_ACCESS_ALL } = require("../../constants/loanTypes");
@@ -441,6 +442,14 @@ const deleteAdmin = async (id, actorId) => {
 
   /* Pehle trail saaf, phir admin — purge fail ho to account bacha rahe. */
   const purged = await purgeAdminTrail(admin._id);
+  await EligibilityCheck.updateMany(
+    { assignedAdmin: admin._id },
+    { $set: { assignedAdmin: null, assignedBy: null, assignedAt: null } }
+  );
+  await EligibilityCheck.updateMany(
+    { assignedBy: admin._id },
+    { $set: { assignedBy: null } }
+  );
   await Admin.deleteOne({ _id: admin._id });
 
   return purged;
