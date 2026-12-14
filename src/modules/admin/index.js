@@ -109,6 +109,7 @@ regular admins and sub admins can see only checks assigned to themselves.
 router.use(
   "/eligibility-checks",
   adminAuth,
+  requireModuleAccess("eligibility"),
   require("./eligibilityCheck.routes")
 );
 
