@@ -273,13 +273,14 @@ const franchiseCustomerStats = async () => {
   */
   const loanEntries = Object.entries(MODELS);
   const loansByFranchise = new Map();
+  /* Product ka display label ek hi baar resolve hota hai. */
+  const labelByProductKey = new Map(
+    Object.values(RESOURCE_ROUTES).map((route) => [route.productKey, route.label])
+  );
+  const labelOf = (productKey) => labelByProductKey.get(productKey) || productKey;
   /* Equal counts par products wahi order me rahein jo pehle aate the. */
   const productOrder = new Map(
-    loanEntries.map(([productKey], index) => [
-      Object.values(RESOURCE_ROUTES).find((route) => route.productKey === productKey)?.label ||
-        productKey,
-      index,
-    ])
+    loanEntries.map(([productKey], index) => [labelOf(productKey), index])
   );
 
   if (ids.length && loanEntries.length) {
@@ -313,9 +314,7 @@ const franchiseCustomerStats = async () => {
       const productKey = row?._id?.product;
       if (!franchiseId || !productKey || !row.total) return;
 
-      const label =
-        Object.values(RESOURCE_ROUTES).find((route) => route.productKey === productKey)?.label ||
-        productKey;
+      const label = labelOf(productKey);
       const id = String(franchiseId);
       const entry = loansByFranchise.get(id) || { total: 0, byProduct: [] };
       entry.total += row.total;
