@@ -5,6 +5,7 @@ const {
   adminScope,
   hasModuleAccess,
   MODULE_ACCESS_ALL,
+  MODULE_ACCESS_KEYS,
 } = require("./adminLoanAccess");
 
 /*
@@ -56,19 +57,14 @@ const scopesFor = (admin) => {
   ) {
     scopes.push("loans");
   }
-  if (hasModuleAccess(admin, "customers") || hasModuleAccess(admin, "franchises")) {
+  if (MODULE_ACCESS_KEYS.some((key) => hasModuleAccess(admin, key))) {
     scopes.push("modules");
   }
   return scopes;
 };
 
-const modulesFor = (admin) => {
-  if (admin?.moduleAccess === MODULE_ACCESS_ALL) return ["customers", "franchises"];
-  const modules = [];
-  if (hasModuleAccess(admin, "customers")) modules.push("customers");
-  if (hasModuleAccess(admin, "franchises")) modules.push("franchises");
-  return modules;
-};
+const modulesFor = (admin) =>
+  MODULE_ACCESS_KEYS.filter((key) => hasModuleAccess(admin, key));
 
 const toPendingRow = (row, key, record) => ({
   key,
