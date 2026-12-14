@@ -239,7 +239,8 @@ customers register kiye.
 const franchiseCustomerStats = async () => {
   const rows = await FranchiseCustomer.aggregate([
     { $group: { _id: "$franchise", total: { $sum: 1 } } },
-    { $sort: { total: -1 } },
+    /* Equal totals par row order fixed rahe — warna har load par badal jaata tha. */
+    { $sort: { total: -1, _id: 1 } },
   ]);
 
   const ids = rows.map((row) => row._id).filter(Boolean);
@@ -265,35 +266,71 @@ const franchiseCustomerStats = async () => {
   });
 
   /*
-  Franchise ne apne customers ke kitne aur kaunse loan file kiye — har product
-  model par ek aggregate, taaki ek hi response me customer + loan dono dikhein.
+  Franchise ne apne customers ke kitne aur kaunse loan file kiye. Pehle har
+  product model par alag aggregate chalta tha — 18 collections, 18 round trips.
+  Ab ek hi pipeline sab collections ko `$unionWith` se jodti hai, isliye ek
+  hi query me franchise-wise aur product-wise counts mil jaate hain.
   */
-  const loanGroups = await Promise.all(
-    Object.entries(MODELS).map(async ([productKey, Model]) => {
+  const loanEntries = Object.entries(MODELS);
+  const loansByFranchise = new Map();
+  /* Equal counts par products wahi order me rahein jo pehle aate the. */
+  const productOrder = new Map(
+    loanEntries.map(([productKey], index) => [
+      Object.values(RESOURCE_ROUTES).find((route) => route.productKey === productKey)?.label ||
+        productKey,
+      index,
+    ])
+  );
+
+  if (ids.length && loanEntries.length) {
+    const [[firstKey, firstModel], ...rest] = loanEntries;
+    const projectStage = (productKey) => ({
+      $project: { _id: 0, franchise: 1, product: { $literal: productKey } },
+    });
+
+    const grouped = await firstModel.aggregate([
+      { $match: { franchise: { $in: ids } } },
+      projectStage(firstKey),
+      ...rest.map(([productKey, Model]) => ({
+        $unionWith: {
+          coll: Model.collection.name,
+          pipeline: [
+            { $match: { franchise: { $in: ids } } },
+            projectStage(productKey),
+          ],
+        },
+      })),
+      {
+        $group: {
+          _id: { franchise: "$franchise", product: "$product" },
+          total: { $sum: 1 },
+        },
+      },
+    ]);
+
+    grouped.forEach((row) => {
+      const franchiseId = row?._id?.franchise;
+      const productKey = row?._id?.product;
+      if (!franchiseId || !productKey || !row.total) return;
+
       const label =
         Object.values(RESOURCE_ROUTES).find((route) => route.productKey === productKey)?.label ||
         productKey;
-      const groups = await Model.aggregate([
-        { $match: { franchise: { $in: ids } } },
-        { $group: { _id: "$franchise", total: { $sum: 1 } } },
-      ]);
-      return { label, groups };
-    })
-  );
-
-  const loansByFranchise = new Map();
-  loanGroups.forEach(({ label, groups }) => {
-    groups.forEach((group) => {
-      if (!group._id || !group.total) return;
-      const id = String(group._id);
+      const id = String(franchiseId);
       const entry = loansByFranchise.get(id) || { total: 0, byProduct: [] };
-      entry.total += group.total;
-      entry.byProduct.push({ product: label, count: group.total });
+      entry.total += row.total;
+      entry.byProduct.push({ product: label, count: row.total });
       loansByFranchise.set(id, entry);
     });
-  });
+  }
 
-  loansByFranchise.forEach((entry) => entry.byProduct.sort((left, right) => right.count - left.count));
+  loansByFranchise.forEach((entry) =>
+    entry.byProduct.sort(
+      (left, right) =>
+        right.count - left.count ||
+        (productOrder.get(left.product) ?? 0) - (productOrder.get(right.product) ?? 0)
+    )
+  );
 
   byFranchise.forEach((row, index) => {
     const id = rows[index]?._id ? String(rows[index]._id) : "";
