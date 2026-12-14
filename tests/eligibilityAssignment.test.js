@@ -15,6 +15,7 @@ const mongoose = require("mongoose");
 const { EligibilityCheck } = require("../src/modules/eligibility/eligibility.model");
 const Admin = require("../src/modules/admin/admin.model");
 const eligibilityService = require("../src/modules/eligibility/eligibility.service");
+const { requireModuleAccess } = require("../src/modules/admin/adminLoanAccess");
 
 const assignedAdminId = "64a000000000000000000001";
 const actorId = "64a000000000000000000002";
@@ -47,6 +48,34 @@ const populatedCheckQuery = (result) => {
 describe("eligibility check assignments", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe("eligibility checks module access", () => {
+    const guard = requireModuleAccess("eligibility");
+
+    it("allows a SubAdmin assigned the eligibility module", () => {
+      const next = jest.fn();
+      const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+      guard({ admin: { role: "SubAdmin", moduleAccess: ["eligibility"] } }, res, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it("denies an admin without eligibility module access", () => {
+      const next = jest.fn();
+      const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+      guard({ admin: { role: "SubAdmin", moduleAccess: ["customers"] } }, res, next);
+
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        message: "You do not have permission to access this module",
+      });
+    });
   });
 
   it("scopes regular-admin lists to records assigned to that admin", async () => {
