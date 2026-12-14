@@ -194,26 +194,69 @@ POST /api/customer/loan-apply      Authorization: Bearer <TOKEN>
 
 Within the existing **Personal Details** section, **Home Loan, LAP, Home-Loan
 Balance Transfer, Vehicle Loan, Commercial Purchase, secured Working Capital,
-OD/CC Limit, and NPA Loan** may also send these optional top-level co-applicant
-fields:
+OD/CC Limit, and NPA Loan** may also send optional co-applicant fields. This
+Home Loan example shows the complete draft request:
+
+```
+POST http://localhost:5000/api/customer/loan-apply
+Authorization: Bearer <HOME_LOAN_VERIFIED_TOKEN>
+Content-Type: application/json
+```
 
 ```json
 {
+  "product": "home",
+  "loanAmount": 5000000,
+  "loanTenure": 15,
+  "employmentType": "Salaried",
+  "companyName": "Example Pvt Ltd",
+  "companyType": "Private Limited",
+  "monthlySalary": 100000,
+  "salaryReceivedAs": "Cheque",
+  "salaryBankName": "HDFC Bank",
+  "fullName": "Applicant Name",
+  "mobile": "9876543210",
+  "email": "applicant@example.com",
+  "dob": "1992-06-15",
+  "panNumber": "ABCDE1234F",
+  "state": "Maharashtra",
+  "city": "Pune",
+  "pincode": "411001",
+  "residenceStatus": "Owned",
   "coApplicantFullName": "Aarav Sharma",
   "coApplicantMobile": "9876543211",
   "coApplicantEmail": "aarav@example.com",
   "coApplicantDob": "1990-04-15",
-  "coApplicantPan": "ABCDE1234F",
+  "coApplicantPan": "FGHIJ5678K",
   "coApplicantIncome": 65000,
   "coApplicantEmi": 8000
 }
 ```
 
-Each field is optional. If sent, mobile, email, DOB, PAN, and non-negative
-income/EMI values are validated. These values appear in the response's existing
-`personalDetails` section. The frontend should show the fields only for the
-listed products (and for Home Loan when the selected balance transfer is a home
-loan); other product applications do not store them.
+Applicant identity fields (`fullName`, `mobile`, `email`, `dob`, `panNumber`)
+must match the identity verified for this token. The co-applicant fields are
+top-level and optional; if sent, mobile, email, DOB, PAN, and non-negative
+income/EMI values are validated. The frontend should show them only for the
+listed products (and for Home Loan when the selected balance transfer is a
+home loan); other product applications do not store them.
+
+Successful draft save returns HTTP `202` with a `draft.draftId`. Complete the
+application using the same bearer token:
+
+```
+POST http://localhost:5000/api/customer/credit-score
+Authorization: Bearer <HOME_LOAN_VERIFIED_TOKEN>
+Content-Type: application/json
+```
+
+```json
+{ "draftId": "<draft.draftId from the previous response>", "creditScore": 720 }
+```
+
+On an eligible score (`600+`), the final application response includes these
+fields under `data.sections.personalDetails` (not a separate co-applicant
+section). The same two-step draft/credit-score flow applies to the other
+supported products; replace `product` with the product key for that product.
 
 Form temporary draft ke roop me 24 ghante tak rakha jaata hai; is request par final
 loan application create nahi hoti. `draftId` response se lekar credit-score request
