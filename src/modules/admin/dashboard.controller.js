@@ -70,7 +70,8 @@ const stats = async (req, res, next) => {
                 .limit(8)
                 /* `panNumber` / `package` / `lastLogin` feed the Recent Accounts
                    table — the frontend no longer downloads the full customer list. */
-                .select("customerId name email mobile city state country panNumber package lastLogin isVerified isActive createdAt"),
+                .select("customerId name email mobile city state country panNumber package lastLogin isVerified isActive createdAt")
+                .lean(),
             ]).then(([totalCustomers, activeCustomers, inactiveCustomers, verifiedCustomers, recentCustomers]) => ({
               totalCustomers,
               activeCustomers,
@@ -96,7 +97,8 @@ const stats = async (req, res, next) => {
               Franchise.find()
                 .sort({ createdAt: -1 })
                 .limit(8)
-                .select("franchiseId name fullName businessName contactPerson email mobile city state country panNumber package lastLogin franchiseStatus isVerified isActive createdAt"),
+                .select("franchiseId name fullName businessName contactPerson email mobile city state country panNumber package lastLogin franchiseStatus isVerified isActive createdAt")
+                .lean(),
             ]).then(([
               totalFranchises,
               pendingFranchises,
@@ -129,7 +131,38 @@ const stats = async (req, res, next) => {
     }
 
     const canViewCustomers = hasModuleAccess(req.admin, "customers");
-    const [totalCustomers, totalFranchises, products, recentRaw] = await Promise.all([
+    const loanFilter = visibleLoanFilter(req.admin);
+    const accessibleProducts = Object.entries(RESOURCE_ROUTES).filter(([, entry]) =>
+      hasProductAccess(req.admin, entry.productKey)
+    );
+
+    /*
+    Entity activity is included only for modules assigned to this admin;
+    super admins receive both feeds through hasModuleAccess().
+    */
+    const ENTITY_WINDOW_DAYS = 30;
+    const entitySince = new Date(
+      Date.now() - ENTITY_WINDOW_DAYS * 24 * 60 * 60 * 1000
+    );
+    const visibleEntities = ENTITY_PRODUCTS.filter((product) =>
+      hasModuleAccess(req.admin, product.productKey)
+    );
+
+    /*
+    Ye batches pehle ek ke baad ek chalte the (products -> recent -> updates ->
+    entity feed -> pending decisions). Har batch MongoDB tak network round trip
+    karta hai, isliye latency unke sum ke barabar thi. Ab sab ek hi Promise.all
+    me hain: total time sabse slow batch jitna hai, unke jod ke barabar nahi.
+    */
+    const [
+      totalCustomers,
+      totalFranchises,
+      products,
+      recentRaw,
+      updatesRaw,
+      entityBatches,
+      pendingDecisions,
+    ] = await Promise.all([
       // Customer metrics are hidden from admins without customer-module access.
       canViewCustomers
         ? User.countDocuments({ role: { $ne: USER_ROLE.FRANCHISE } })
@@ -137,106 +170,93 @@ const stats = async (req, res, next) => {
       // Franchise totals are only included in the Super Admin dashboard.
       isSuperAdmin(req.admin) ? Franchise.countDocuments() : Promise.resolve(null),
       Promise.all(
-        Object.entries(RESOURCE_ROUTES)
-          .filter(([, entry]) => hasProductAccess(req.admin, entry.productKey))
-          .map(async ([resource, entry]) => {
-            const Model = MODELS[entry.productKey];
-            const filter = visibleLoanFilter(req.admin);
+        accessibleProducts.map(async ([resource, entry]) => {
+          const Model = MODELS[entry.productKey];
 
-            const [total, counts] = await Promise.all([
-              Model.countDocuments(filter),
-              Model.aggregate([
-                { $match: filter },
-                { $group: { _id: "$status", count: { $sum: 1 } } },
-              ]),
-            ]);
-
-            const byStatus = { Submitted: 0, Pending: 0, Approved: 0, Rejected: 0 };
-            counts.forEach((row) => {
-              if (byStatus[row._id] !== undefined) byStatus[row._id] = row.count;
-            });
-
-            const amounts = await Model.aggregate([
-              { $match: filter },
-              {
-                $group: {
-                  _id: null,
-                  requested: { $sum: { $ifNull: ["$loanAmount", 0] } },
-                  approved: {
-                    $sum: {
-                      $cond: [
-                        { $eq: ["$status", "Approved"] },
-                        { $ifNull: ["$loanAmount", 0] },
-                        0,
-                      ],
-                    },
+          /*
+          Total, status counts aur amounts ek hi aggregation me — pehle iske
+          liye teen alag queries (countDocuments + 2 aggregates) chalti thin.
+          */
+          const [summary] = await Model.aggregate([
+            { $match: loanFilter },
+            {
+              $group: {
+                _id: null,
+                total: { $sum: 1 },
+                submitted: { $sum: { $cond: [{ $eq: ["$status", "Submitted"] }, 1, 0] } },
+                pending: { $sum: { $cond: [{ $eq: ["$status", "Pending"] }, 1, 0] } },
+                approved: { $sum: { $cond: [{ $eq: ["$status", "Approved"] }, 1, 0] } },
+                rejected: { $sum: { $cond: [{ $eq: ["$status", "Rejected"] }, 1, 0] } },
+                requestedAmount: { $sum: { $ifNull: ["$loanAmount", 0] } },
+                approvedAmount: {
+                  $sum: {
+                    $cond: [
+                      { $eq: ["$status", "Approved"] },
+                      { $ifNull: ["$loanAmount", 0] },
+                      0,
+                    ],
                   },
                 },
               },
-            ]);
+            },
+          ]);
 
-            return {
-              resource,
-              label: entry.label,
-              total,
-              ...byStatus,
-              requestedAmount: amounts[0]?.requested ?? 0,
-              approvedAmount: amounts[0]?.approved ?? 0,
-            };
-          })
+          return {
+            resource,
+            label: entry.label,
+            total: summary?.total ?? 0,
+            Submitted: summary?.submitted ?? 0,
+            Pending: summary?.pending ?? 0,
+            Approved: summary?.approved ?? 0,
+            Rejected: summary?.rejected ?? 0,
+            requestedAmount: summary?.requestedAmount ?? 0,
+            approvedAmount: summary?.approvedAmount ?? 0,
+          };
+        })
       ),
       // Recent applications across ALL products, newest first (top 10).
       Promise.all(
-        Object.entries(RESOURCE_ROUTES)
-          .filter(([, entry]) => hasProductAccess(req.admin, entry.productKey))
-          .map(async ([resource, entry]) => {
-            const Model = MODELS[entry.productKey];
-            const docs = await Model.find(visibleLoanFilter(req.admin))
-              .sort({ createdAt: -1 })
-              .limit(10)
-              .select("fullName mobile loanType status loanAmount createdAt adminUpdates");
-            return docs.map((doc) => ({
-              _id: doc._id,
-              resource,
-              product: entry.label,
-              applicantName: doc.fullName || "",
-              mobile: doc.mobile || "",
-              loanType: doc.loanType || entry.label,
-              status: doc.status || "Submitted",
-              loanAmount: doc.loanAmount ?? null,
-              createdAt: doc.createdAt,
-              adminUpdatesCount: Array.isArray(doc.adminUpdates) ? doc.adminUpdates.length : 0,
-              /* Trail newest-first hai — last update `[0]` hota hai, `[length-1]` nahi. */
-              lastUpdateAt: Array.isArray(doc.adminUpdates) && doc.adminUpdates.length
-                ? doc.adminUpdates[0]?.addedAt || null
-                : null,
-            }));
-          })
+        accessibleProducts.map(async ([resource, entry]) => {
+          const Model = MODELS[entry.productKey];
+          const docs = await Model.find(loanFilter)
+            .sort({ createdAt: -1 })
+            .limit(10)
+            .select("fullName mobile loanType status loanAmount createdAt adminUpdates")
+            .lean();
+          return docs.map((doc) => ({
+            _id: doc._id,
+            resource,
+            product: entry.label,
+            applicantName: doc.fullName || "",
+            mobile: doc.mobile || "",
+            loanType: doc.loanType || entry.label,
+            status: doc.status || "Submitted",
+            loanAmount: doc.loanAmount ?? null,
+            createdAt: doc.createdAt,
+            adminUpdatesCount: Array.isArray(doc.adminUpdates) ? doc.adminUpdates.length : 0,
+            /* Trail newest-first hai — last update `[0]` hota hai, `[length-1]` nahi. */
+            lastUpdateAt: Array.isArray(doc.adminUpdates) && doc.adminUpdates.length
+              ? doc.adminUpdates[0]?.addedAt || null
+              : null,
+          }));
+        })
       ),
-    ]);
-
-    const recent = recentRaw
-      .flat()
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      .slice(0, 10);
-
-    /*
-    Admin activity feed — every note, status recommendation and final status
-    change across the products this admin can see. The super admin sees the
-    whole organisation here instead of opening each application.
-    */
-    const updatesRaw = await Promise.all(
-      Object.entries(RESOURCE_ROUTES)
-        .filter(([, entry]) => hasProductAccess(req.admin, entry.productKey))
-        .map(async ([resource, entry]) => {
+      /*
+      Admin activity feed — every note, status recommendation and final status
+      change across the products this admin can see. The super admin sees the
+      whole organisation here instead of opening each application.
+      */
+      Promise.all(
+        accessibleProducts.map(async ([resource, entry]) => {
           const Model = MODELS[entry.productKey];
           const docs = await Model.find({
-            ...visibleLoanFilter(req.admin),
+            ...loanFilter,
             "adminUpdates.0": { $exists: true },
           })
             .sort({ "adminUpdates.addedAt": -1 })
             .limit(10)
-            .select("fullName applicationNo loanType status loanAmount adminUpdates");
+            .select("fullName applicationNo loanType status loanAmount adminUpdates")
+            .lean();
 
           return docs.flatMap((doc) =>
             (doc.adminUpdates || []).map((update) => ({
@@ -257,22 +277,18 @@ const stats = async (req, res, next) => {
             }))
           );
         })
-    );
+      ),
+      Promise.all(
+        visibleEntities.map((product) => collectEntityUpdates(product, entitySince))
+      ),
+      /* Super admin ko seedha dikhe: kis record ka final decision pending hai. */
+      isSuperAdmin(req.admin) ? collectPendingDecisions() : Promise.resolve(null),
+    ]);
 
-    /*
-    Entity activity is included only for modules assigned to this admin;
-    super admins receive both feeds through hasModuleAccess().
-    */
-    const ENTITY_WINDOW_DAYS = 30;
-    const entitySince = new Date(
-      Date.now() - ENTITY_WINDOW_DAYS * 24 * 60 * 60 * 1000
-    );
-    const visibleEntities = ENTITY_PRODUCTS.filter((product) =>
-      hasModuleAccess(req.admin, product.productKey)
-    );
-    const entityBatches = await Promise.all(
-      visibleEntities.map((product) => collectEntityUpdates(product, entitySince))
-    );
+    const recent = recentRaw
+      .flat()
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .slice(0, 10);
 
     /*
     Entity rows ko dashboard row shape me map karte hain — frontend ek hi
@@ -301,11 +317,6 @@ const stats = async (req, res, next) => {
     const recentUpdates = [...updatesRaw.flat(), ...entityRows]
       .sort((a, b) => new Date(b.addedAt) - new Date(a.addedAt))
       .slice(0, 25);
-
-    /* Super admin ko seedha dikhe: kis record ka final decision pending hai. */
-    const pendingDecisions = isSuperAdmin(req.admin)
-      ? await collectPendingDecisions()
-      : null;
 
     const totals = products.reduce(
       (acc, product) => {

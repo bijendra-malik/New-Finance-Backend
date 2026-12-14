@@ -352,9 +352,18 @@ const listNotifications = async (viewer, query = {}) => {
   const items = [];
   const viewerIsSuper = isSuperAdmin(viewer);
 
-  
   const subSeesReviewFeed = isSubAdmin(viewer) && hasPermission(viewer, "updates.view");
   const statusOnly = isSubAdmin(viewer) && !subSeesReviewFeed;
+  const seesReviews =
+    !isSubAdmin(viewer) || subSeesReviewFeed || hasPermission(viewer, "loans.decide");
+  /*
+  Activity feed aur reviews dono apne collections scan karte hain. Pehle ek ke
+  baad ek chalte the, isliye latency add hoti thi — ab ek saath.
+  */
+  const activityPromise = viewer?.id
+    ? listActivity({ days, limit: MAX_SCAN }, viewer)
+    : Promise.resolve(null);
+  const reviewsPromise = seesReviews ? reviewsFor(viewer, since) : Promise.resolve([]);
   /*
   Franchise-scope admin (Franchises module, Customers nahi) franchise customers
   par kaam karta hai. Uski feed me sirf sub admin / super admin ke messages
@@ -364,8 +373,9 @@ const listNotifications = async (viewer, query = {}) => {
   const franchiseScopedViewer =
     isFranchiseScope(viewer) && !viewerIsSuper && !isSubAdmin(viewer);
 
-  if (viewer?.id) {
-    const activity = await listActivity({ days, limit: MAX_SCAN }, viewer);
+  const [activity, reviews] = await Promise.all([activityPromise, reviewsPromise]);
+
+  if (activity) {
     const viewerId = viewer?.id ? String(viewer.id) : "";
 
     activity.updates.forEach((row) => {
@@ -388,9 +398,6 @@ const listNotifications = async (viewer, query = {}) => {
     });
   }
 
-  const seesReviews =
-    !isSubAdmin(viewer) || subSeesReviewFeed || hasPermission(viewer, "loans.decide");
-  const reviews = seesReviews ? await reviewsFor(viewer, since) : [];
   const viewerIsPlainAdmin = !viewerIsSuper && !isSubAdmin(viewer);
 
   reviews.forEach((review) => {
@@ -418,7 +425,8 @@ const listNotifications = async (viewer, query = {}) => {
 
     /*
     Franchise ne apni application notification padhi ya nahi — read receipts
-    (`franchise:<id>:application:<status>:<at>`) se pata chalta hai.
+    (`franchise:<id>:application:<status>:<at>`) se pata chalta hai. Query
+    franchise ids par scoped hai, taaki kisi bhi franchise ka receipt na chhoote.
     */
     const receipts = franchises.length
       ? await FranchiseNotificationRead.find({

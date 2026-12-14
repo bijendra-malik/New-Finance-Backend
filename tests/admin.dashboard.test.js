@@ -13,7 +13,9 @@ describe("customer-only admin dashboard", () => {
     jest.spyOn(User, "find").mockReturnValue({
       sort: jest.fn().mockReturnThis(),
       limit: jest.fn().mockReturnThis(),
-      select: jest.fn().mockResolvedValue([]),
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue([]),
+      }),
     });
     const loanQueries = Object.values(MODELS).map((Model) =>
       jest.spyOn(Model, "countDocuments")
@@ -57,7 +59,9 @@ describe("customer-only admin dashboard", () => {
     jest.spyOn(Franchise, "find").mockReturnValue({
       sort: jest.fn().mockReturnThis(),
       limit: jest.fn().mockReturnThis(),
-      select: jest.fn().mockResolvedValue([]),
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue([]),
+      }),
     });
     const customerCount = jest.spyOn(User, "countDocuments");
     const loanQueries = Object.values(MODELS).map((Model) =>
@@ -102,13 +106,17 @@ describe("customer-only admin dashboard", () => {
     jest.spyOn(User, "find").mockReturnValue({
       sort: jest.fn().mockReturnThis(),
       limit: jest.fn().mockReturnThis(),
-      select: jest.fn().mockResolvedValue([]),
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue([]),
+      }),
     });
     jest.spyOn(Franchise, "countDocuments").mockResolvedValue(8);
     jest.spyOn(Franchise, "find").mockReturnValue({
       sort: jest.fn().mockReturnThis(),
       limit: jest.fn().mockReturnThis(),
-      select: jest.fn().mockResolvedValue([]),
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue([]),
+      }),
     });
     const req = {
       admin: {
@@ -159,7 +167,9 @@ describe("customer-only admin dashboard", () => {
     const emptyQuery = () => ({
       sort: jest.fn().mockReturnThis(),
       limit: jest.fn().mockReturnThis(),
-      select: jest.fn().mockResolvedValue([]),
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue([]),
+      }),
     });
     const customerCount = jest.spyOn(User, "countDocuments");
     const customerFind = jest.spyOn(User, "find").mockImplementation(emptyQuery);
