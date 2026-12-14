@@ -107,7 +107,7 @@ const hasModuleScope = (moduleAccess) =>
 
 /**
  * Sub admin ko wahi access mil sakta hai jo regular admin ko: loan products,
- * Customers / Franchises — ya dono ek saath. Scopes ki list hi aage permission
+ * Customers / Franchises / Eligibility checks — ya dono ek saath. Scopes ki list hi aage permission
  * filtering chalati hai, isliye yahan koi either/or restriction nahi.
  */
 const scopesOf = ({ loanAccess, moduleAccess } = {}) => {
@@ -131,7 +131,7 @@ const resolvePermissions = (value, role, access) => {
   const scopes = scopesOf(access);
   if (!scopes.length) {
     throw badRequest(
-      "Sub admin ke liye access chuno: loan products, customers ya franchises"
+      "Sub admin ke liye access chuno: loan products, Customers, Franchises ya Eligibility checks"
     );
   }
 
