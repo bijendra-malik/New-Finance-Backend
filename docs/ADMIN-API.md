@@ -296,15 +296,16 @@ dono ko mix na karo — admin endpoints par token chahiye, public par nahi.
 
 Super Admin all checks dekh sakta hai, active Admin/SubAdmin ko assign ya
 unassign kar sakta hai. Assigned Admin/SubAdmin ko sirf apne assigned checks
-milte hain. Har request par admin token zaroori hai.
+milte hain. Har request par admin token zaroori hai; Admin/SubAdmin ke paas
+`eligibility` module access bhi hona chahiye.
 
 | Method | Path | Access | Kaam |
 |---|---|---|---|
-| GET | `/stats` | Super Admin / Admin / SubAdmin | Super Admin ke liye global stats; baaki ke liye assigned checks ke stats |
-| GET | `/` | Super Admin / Admin / SubAdmin | checks list; `?search=&product=&eligible=&from=&to=&page=&limit=` |
+| GET | `/stats` | Super Admin / Admin/SubAdmin with Eligibility module | Super Admin ke liye global stats; baaki ke liye assigned checks ke stats |
+| GET | `/` | Super Admin / Admin/SubAdmin with Eligibility module | checks list; `?search=&product=&eligible=&from=&to=&page=&limit=` |
 | GET | `/assignees` | Super Admin | active Admin/SubAdmin assignment options |
 | PATCH | `/:id/assignment` | Super Admin | `{ "adminId": "<adminId>" }` assign; `{ "adminId": null }` unassign |
-| GET | `/:id` | Super Admin / assigned Admin/SubAdmin | check detail; doosre admin ka record 404 deta hai |
+| GET | `/:id` | Super Admin / assigned Admin/SubAdmin with Eligibility module | check detail; doosre admin ka record 404 deta hai |
 | DELETE | `/:id` | Super Admin | check permanently delete |
 
 Assignment updates `assignedTo`, `assignedBy` and `assignedAt` on the check.
