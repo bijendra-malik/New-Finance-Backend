@@ -124,6 +124,32 @@ const eligibilityOtpVerifyLimiter = rateLimit({
   },
 });
 
+/*
+Public careers — job list/detail read-only hain, isliye location lookup jaisa
+budget. Application submit me file upload hota hai, isliye tighter limit.
+*/
+const careerLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many careers requests. Please try again in a minute.",
+  },
+});
+
+const careerApplicationLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many application submissions from this device. Please try again in a few minutes.",
+  },
+});
+
 module.exports = {
   otpRequestLimiter,
   otpVerifyLimiter,
@@ -133,4 +159,6 @@ module.exports = {
   captchaLimiter,
   eligibilityLimiter,
   eligibilityOtpVerifyLimiter,
+  careerLimiter,
+  careerApplicationLimiter,
 };
