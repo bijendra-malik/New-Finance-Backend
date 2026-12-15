@@ -147,44 +147,76 @@ nahi hota — sirf padhne ka overview.
 ==========================================
 */
 
+/* Overview card sirf itne fields padhta hai — poora document load nahi karta. */
+const OVERVIEW_FIELDS = {
+  applicationNo: 1,
+  loanAmount: 1,
+  status: 1,
+  createdAt: 1,
+  approvedAt: 1,
+  rejectedAt: 1,
+  adminNote: 1,
+};
+
+const overviewSummary = (application) => {
+  const status = application.status || "Submitted";
+  const info = describeLoanStatus(status);
+
+  return {
+    _id: application._id,
+    applicationNo: application.applicationNo || null,
+    loanAmount: application.loanAmount ?? null,
+    status,
+    stage: info.stage,
+    step: info.step,
+    submittedAt: application.createdAt || null,
+    decisionAt: application.approvedAt || application.rejectedAt || null,
+    adminNote: application.adminNote || "",
+  };
+};
+
 const getCustomerOverview = async (id, admin) => {
   const customer = await getCustomerById(id);
 
-  const groups = await Promise.all(
-    Object.values(RESOURCE_ROUTES)
-      .filter((entry) => hasProductAccess(admin, entry.productKey))
-      .map(async (entry) => {
-        const applications = await MODELS[entry.productKey]
-          .find(visibleLoanFilter(admin, { user: customer._id }))
-          .sort({ createdAt: -1 });
-
-        if (!applications.length) return null;
-
-        return {
-          product: entry.productKey,
-          label: entry.label,
-          count: applications.length,
-          applications: applications.map((application) => {
-            const status = application.status || "Submitted";
-            const info = describeLoanStatus(status);
-
-            return {
-              _id: application._id,
-              applicationNo: application.applicationNo || null,
-              loanAmount: application.loanAmount ?? null,
-              status,
-              stage: info.stage,
-              step: info.step,
-              submittedAt: application.createdAt || null,
-              decisionAt: application.approvedAt || application.rejectedAt || null,
-              adminNote: application.adminNote || "",
-            };
-          }),
-        };
-      })
+  const entries = Object.values(RESOURCE_ROUTES).filter((entry) =>
+    hasProductAccess(admin, entry.productKey)
   );
+  const match = visibleLoanFilter(admin, { user: customer._id });
 
-  const data = groups.filter(Boolean);
+  /*
+  Saare product collections ek hi aggregation me padho. Har branch sirf
+  overview ke fields laata hai aur apna product key chipka deta hai.
+  */
+  const branch = (entry) => [
+    { $match: match },
+    { $project: OVERVIEW_FIELDS },
+    { $addFields: { product: entry.productKey } },
+  ];
+
+  let rows = [];
+  if (entries.length) {
+    const [first, ...rest] = entries;
+    rows = await MODELS[first.productKey].aggregate([
+      ...branch(first),
+      ...rest.map((entry) => ({
+        $unionWith: { coll: MODELS[entry.productKey].collection.name, pipeline: branch(entry) },
+      })),
+      { $sort: { createdAt: -1 } },
+    ]);
+  }
+
+  const data = entries
+    .map((entry) => {
+      const applications = rows.filter((row) => row.product === entry.productKey);
+      if (!applications.length) return null;
+      return {
+        product: entry.productKey,
+        label: entry.label,
+        count: applications.length,
+        applications: applications.map(overviewSummary),
+      };
+    })
+    .filter(Boolean);
   const byStatus = { Submitted: 0, Pending: 0, Approved: 0, Rejected: 0 };
 
   data.forEach((group) =>
