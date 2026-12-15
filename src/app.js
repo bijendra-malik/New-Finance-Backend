@@ -110,6 +110,12 @@ se result lete hain; har check DB me save hota hai aur super admin
 */
 app.use("/api/eligibility", require("./modules/eligibility/eligibility.routes"));
 
+/*
+Careers (public) — published job listings + candidate application submit.
+Admin panel /api/admin/careers se manage karta hai.
+*/
+app.use("/api/careers", require("./modules/careers/career.routes"));
+
 app.use("/api/masters", require("./modules/masters/master.routes"));
 app.use("/api/employment-types", require("./modules/masters/employmentType.routes"));
 
