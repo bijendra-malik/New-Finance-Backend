@@ -51,6 +51,13 @@ Website contact form ki enquiries (GET list, PATCH status/note, DELETE).
 router.use("/contacts", require("../contact/contact.admin.routes"));
 
 /*
+Careers — job openings aur candidate applications (permission: careers.manage).
+"/" wale application router se pehle mount hota hai, warna "/careers" wahan
+404 ho jata.
+*/
+router.use("/careers", require("../careers/career.admin.routes"));
+
+/*
 Loan application routes: likhne ke guards route ke andar hain (status ->
 `loans.decide`, updates -> normal admin ya `updates.review`), isliye yahan
 blanket `readOnlyForSubAdmin` nahi lagta. Pehle wo laga tha, jisse sub admin ka
