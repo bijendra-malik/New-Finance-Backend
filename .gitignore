@@ -31,3 +31,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Private resume storage (careers module) — files DB me nahi, disk par
+storage/
