@@ -1,0 +1,425 @@
+const fs = require("fs");
+const { CareerJob } = require("./careerJob.model");
+const {
+  CareerApplication,
+  APPLICATION_STATUSES,
+  APPLICATION_GENDERS,
+} = require("./careerApplication.model");
+const {
+  saveResumeFile,
+  removeResumeFile,
+  resolveResumePath,
+  validateResumeFile,
+} = require("./careerResumeStorage");
+const {
+  httpError,
+  badRequest,
+  text,
+  escapeRegex,
+  isValidObjectId,
+  toPlain,
+  buildPagination,
+  paginationMeta,
+} = require("./careerHelpers");
+const { isValidEmail } = require("../../utils/validators");
+const sendEmail = require("../../utils/sendEmail");
+const logger = require("../../utils/logger");
+
+/*
+==========================================
+CareerApplication service.
+
+Public submit:
+  - jobId is optional; if given, the job must exist, be published and
+    before its deadline.
+  - job title comes from the database, never from the client.
+  - resume is saved in private storage; DB stores only key + metadata.
+  - if DB save fails, the saved file is removed.
+  - email failure never invalidates a saved application.
+
+Admin:
+  - list / detail / status update (validated transitions + history)
+  - internal notes (never exposed publicly)
+  - secure resume download (route has adminAuth + careers.manage)
+==========================================
+*/
+
+const STATUS_TRANSITIONS = {
+  new: ["reviewing", "shortlisted", "rejected"],
+  reviewing: ["shortlisted", "interview", "rejected"],
+  shortlisted: ["interview", "hired", "rejected"],
+  interview: ["shortlisted", "hired", "rejected"],
+  rejected: ["reviewing"],
+  hired: [],
+};
+
+const notFound = (message = "Application not found") => httpError(404, message);
+const conflict = (message) => httpError(409, message);
+
+const adminLabel = (admin) =>
+  admin?.name || admin?.loginId || admin?.email || "Admin";
+
+/** Validates and whitelists public form fields (mass-assignment guard). */
+const normalizeApplicationInput = (body = {}) => {
+  const errors = [];
+
+  /* Honeypot: bots that fill the hidden `website` field are rejected. */
+  if (text(body.website)) {
+    throw badRequest("Your application could not be submitted.");
+  }
+
+  const fullName = text(body.fullName ?? body.name);
+  if (fullName.length < 2) errors.push("Full name is required");
+  else if (fullName.length > 120) errors.push("Full name is too long (max 120 characters)");
+
+  const email = text(body.email).toLowerCase();
+  if (!isValidEmail(email)) errors.push("A valid email address is required");
+  else if (email.length > 160) errors.push("Email is too long (max 160 characters)");
+
+  const phone = text(body.phone ?? body.mobile ?? body.mobileNumber);
+  const phoneDigits = phone.replace(/\D/g, "");
+  if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+    errors.push("A valid phone number is required");
+  } else if (phone.length > 20) {
+    errors.push("Phone number is too long");
+  }
+
+  let gender = null;
+  const rawGender = text(body.gender);
+  if (rawGender) {
+    gender = APPLICATION_GENDERS.find((item) => item.toLowerCase() === rawGender.toLowerCase());
+    if (!gender) {
+      errors.push(`Gender must be one of: ${APPLICATION_GENDERS.join(", ")}`);
+    }
+  }
+
+  const experience = text(body.experience);
+  if (experience.length > 120) errors.push("Experience is too long (max 120 characters)");
+
+  const about = text(body.about);
+  if (about.length > 3000) errors.push("About is too long (max 3000 characters)");
+
+  if (errors.length) throw badRequest(errors.join(", "));
+
+  return { fullName, email, phone, gender, experience, about };
+};
+
+/** Resolves jobId; without jobId it is an open application. */
+const resolveJob = async (rawJobId) => {
+  const jobId = text(rawJobId);
+  if (!jobId) {
+    return { jobId: null, jobTitleSnapshot: "Open Application" };
+  }
+
+  if (!isValidObjectId(jobId)) throw badRequest("Invalid jobId");
+
+  const job = await CareerJob.findById(jobId).lean();
+  if (!job) throw notFound("Job not found");
+
+  if (job.status !== "published") {
+    throw badRequest("This job is not accepting applications");
+  }
+
+  if (job.applicationDeadline && new Date(job.applicationDeadline).getTime() < Date.now()) {
+    throw badRequest("This job is no longer accepting applications");
+  }
+
+  return { jobId: job._id, jobTitleSnapshot: job.title || "Open Application" };
+};
+
+/** Public response — minimal fields only, no internal data. */
+const toPublicApplicationView = (doc) => {
+  const app = toPlain(doc);
+  return {
+    id: String(app._id ?? app.id ?? ""),
+    jobTitle: app.jobTitleSnapshot || "Open Application",
+    receivedAt: app.createdAt ?? null,
+  };
+};
+
+const resumeView = (app, applicationId) => {
+  if (!app.resume || !app.resume.storageKey) return null;
+  return {
+    originalName: app.resume.originalName || "",
+    extension: app.resume.extension || "",
+    mimeType: app.resume.mimeType || "application/octet-stream",
+    size: app.resume.size || 0,
+    uploadedAt: app.resume.uploadedAt || null,
+    downloadPath: `/api/admin/careers/applications/${applicationId}/resume`,
+  };
+};
+
+/** Admin response. detail=false skips notes/history to keep the list light. */
+const toAdminApplicationView = (doc, { detail = true } = {}) => {
+  const app = toPlain(doc);
+  const id = String(app._id ?? app.id ?? "");
+
+  const view = {
+    id,
+    jobId: app.jobId ? String(app.jobId) : null,
+    jobTitleSnapshot: app.jobTitleSnapshot || "Open Application",
+    fullName: app.fullName ?? "",
+    email: app.email ?? "",
+    phone: app.phone ?? "",
+    gender: app.gender ?? null,
+    experience: app.experience ?? "",
+    about: app.about ?? "",
+    resume: resumeView(app, id),
+    status: app.status ?? "new",
+    createdAt: app.createdAt ?? null,
+    updatedAt: app.updatedAt ?? null,
+  };
+
+  if (detail) {
+    view.internalNotes = (app.internalNotes || []).map((note) => ({
+      note: note.note ?? "",
+      addedBy: note.addedBy ? String(note.addedBy) : null,
+      addedByName: note.addedByName ?? "",
+      addedAt: note.addedAt ?? null,
+    }));
+
+    view.statusHistory = (app.statusHistory || []).map((entry) => ({
+      oldStatus: entry.oldStatus,
+      newStatus: entry.newStatus,
+      changedBy: entry.changedBy ? String(entry.changedBy) : null,
+      changedByName: entry.changedByName ?? "",
+      changedAt: entry.changedAt ?? null,
+    }));
+  }
+
+  return view;
+};
+
+const notifyApplicant = (application) => {
+  /* Email failure never invalidates the saved application. */
+  Promise.resolve()
+    .then(() =>
+      sendEmail({
+        to: application.email,
+        subject: "Application received — Indexia Finance",
+        text: `Hi ${application.fullName},\n\nWe received your application for "${application.jobTitleSnapshot}". Our team will review it shortly.\n\nRegards,\nIndexia Finance Careers Team`,
+      })
+    )
+    .catch((error) => logger.warn(`Career application email failed: ${error.message}`));
+};
+
+const createApplication = async (body = {}, file = null, meta = {}) => {
+  /* Validate the resume first so bad files fail before any DB lookup. */
+  validateResumeFile(file);
+
+  const payload = normalizeApplicationInput(body);
+  const jobInfo = await resolveJob(body.jobId);
+
+  /* Duplicate policy: one active application per email + job.
+     A rejected application lets the candidate apply again. */
+  const duplicate = await CareerApplication.exists({
+    email: payload.email,
+    jobId: jobInfo.jobId,
+    status: { $ne: "rejected" },
+  });
+  if (duplicate) {
+    throw conflict("You have already applied for this job");
+  }
+
+  const storedResume = await saveResumeFile(file);
+
+  let created;
+  try {
+    created = await CareerApplication.create({
+      ...payload,
+      jobId: jobInfo.jobId,
+      jobTitleSnapshot: jobInfo.jobTitleSnapshot,
+      resume: storedResume,
+      status: "new",
+      internalNotes: [],
+      statusHistory: [],
+      ...(meta?.ip ? { ip: String(meta.ip).slice(0, 45) } : {}),
+    });
+  } catch (error) {
+    await removeResumeFile(storedResume.storageKey);
+    throw error;
+  }
+
+  notifyApplicant(created);
+  return toPublicApplicationView(created);
+};
+
+const parseDateBound = (value, endOfDay = false) => {
+  const raw = text(value);
+  if (!raw) return null;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const date = new Date(dateOnly ? `${raw}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z` : raw);
+  if (Number.isNaN(date.getTime())) throw badRequest(`Invalid date: ${raw}`);
+  return date;
+};
+
+const listApplications = async (query = {}) => {
+  const filter = {};
+
+  const search = text(query.search);
+  if (search) {
+    const rx = new RegExp(escapeRegex(search), "i");
+    filter.$or = [{ fullName: rx }, { email: rx }, { phone: rx }];
+  }
+
+  const rawJobId = text(query.jobId);
+  if (rawJobId && rawJobId.toLowerCase() !== "all") {
+    if (rawJobId.toLowerCase() === "open") {
+      filter.jobId = null;
+    } else {
+      if (!isValidObjectId(rawJobId)) throw badRequest("Invalid jobId");
+      filter.jobId = rawJobId;
+    }
+  }
+
+  const status = text(query.status).toLowerCase();
+  if (status && status !== "all") {
+    if (!APPLICATION_STATUSES.includes(status)) {
+      throw badRequest(`Status must be one of: ${APPLICATION_STATUSES.join(", ")}`);
+    }
+    filter.status = status;
+  }
+
+  const rawGender = text(query.gender);
+  if (rawGender && rawGender.toLowerCase() !== "all") {
+    const gender = APPLICATION_GENDERS.find(
+      (item) => item.toLowerCase() === rawGender.toLowerCase()
+    );
+    if (!gender) {
+      throw badRequest(`Gender must be one of: ${APPLICATION_GENDERS.join(", ")}`);
+    }
+    filter.gender = gender;
+  }
+
+  const fromDate = parseDateBound(query.fromDate, false);
+  const toDate = parseDateBound(query.toDate, true);
+  if (fromDate && toDate && fromDate > toDate) {
+    throw badRequest("fromDate must be before or equal to toDate");
+  }
+  if (fromDate || toDate) {
+    filter.createdAt = {};
+    if (fromDate) filter.createdAt.$gte = fromDate;
+    if (toDate) filter.createdAt.$lte = toDate;
+  }
+
+  const order = text(query.order).toLowerCase() === "asc" ? 1 : -1;
+  const { page, limit } = buildPagination(query, 20);
+
+  const [docs, total] = await Promise.all([
+    CareerApplication.find(filter)
+      .sort({ createdAt: order })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    CareerApplication.countDocuments(filter),
+  ]);
+
+  return {
+    data: docs.map((doc) => toAdminApplicationView(doc, { detail: false })),
+    pagination: paginationMeta(total, page, limit),
+  };
+};
+
+const getApplication = async (id) => {
+  if (!isValidObjectId(id)) throw badRequest("Invalid application id");
+
+  const application = await CareerApplication.findById(id).lean();
+  if (!application) throw notFound();
+
+  return toAdminApplicationView(application, { detail: true });
+};
+
+const updateApplicationStatus = async (id, status, admin = null) => {
+  if (!isValidObjectId(id)) throw badRequest("Invalid application id");
+
+  const nextStatus = text(status).toLowerCase();
+  if (!APPLICATION_STATUSES.includes(nextStatus)) {
+    throw badRequest(`Status must be one of: ${APPLICATION_STATUSES.join(", ")}`);
+  }
+
+  const application = await CareerApplication.findById(id);
+  if (!application) throw notFound();
+
+  if (application.status === nextStatus) {
+    throw badRequest(`Application is already in status "${nextStatus}"`);
+  }
+
+  const allowed = STATUS_TRANSITIONS[application.status] || [];
+  if (!allowed.includes(nextStatus)) {
+    throw badRequest(
+      `Cannot change status from "${application.status}" to "${nextStatus}". Allowed: ${
+        allowed.length ? allowed.join(", ") : "none"
+      }`
+    );
+  }
+
+  const oldStatus = application.status;
+  application.status = nextStatus;
+  application.statusHistory.push({
+    oldStatus,
+    newStatus: nextStatus,
+    changedBy: admin?.id || null,
+    changedByName: adminLabel(admin),
+    changedAt: new Date(),
+  });
+
+  await application.save();
+  return toAdminApplicationView(application, { detail: true });
+};
+
+const addApplicationNote = async (id, body = {}, admin = null) => {
+  if (!isValidObjectId(id)) throw badRequest("Invalid application id");
+
+  const note = text(body.note ?? body.internalNote);
+  if (!note) throw badRequest("Note is required");
+  if (note.length > 1000) throw badRequest("Note is too long (max 1000 characters)");
+
+  const application = await CareerApplication.findById(id);
+  if (!application) throw notFound();
+
+  application.internalNotes.push({
+    note,
+    addedBy: admin?.id || null,
+    addedByName: adminLabel(admin),
+    addedAt: new Date(),
+  });
+
+  await application.save();
+  return toAdminApplicationView(application, { detail: true });
+};
+
+const getApplicationResume = async (id) => {
+  if (!isValidObjectId(id)) throw badRequest("Invalid application id");
+
+  const application = await CareerApplication.findById(id).lean();
+  if (!application) throw notFound();
+
+  const resume = application.resume;
+  const filePath = resume?.storageKey ? resolveResumePath(resume.storageKey) : null;
+  if (!filePath) throw notFound("Resume not found");
+
+  let stats;
+  try {
+    stats = await fs.promises.stat(filePath);
+  } catch (error) {
+    throw notFound("Resume file not found");
+  }
+
+  return {
+    filePath,
+    /* Server-generated filename avoids header injection. */
+    fileName: `resume-${String(application._id)}.${resume.extension || "pdf"}`,
+    mimeType: resume.mimeType || "application/octet-stream",
+    size: stats.size,
+  };
+};
+
+module.exports = {
+  createApplication,
+  listApplications,
+  getApplication,
+  updateApplicationStatus,
+  addApplicationNote,
+  getApplicationResume,
+  toPublicApplicationView,
+};
