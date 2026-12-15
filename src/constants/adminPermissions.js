@@ -75,6 +75,16 @@ const ADMIN_PERMISSIONS = [
     label: "Record final decision",
     scope: PERMISSION_SCOPE.LOANS,
   },
+  {
+    /*
+    Careers module — job openings manage karna, applications dekhna,
+    status/notes update karna aur resume download karna. Default me kisi
+    ko nahi milti — super admin explicitly deta hai.
+    */
+    key: "careers.manage",
+    label: "Manage careers & job applications",
+    scope: PERMISSION_SCOPE.BOTH,
+  },
 ];
 
 const ADMIN_PERMISSION_KEYS = ADMIN_PERMISSIONS.map((entry) => entry.key);
