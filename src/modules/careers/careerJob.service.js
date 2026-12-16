@@ -2,6 +2,7 @@ const {
   CareerJob,
   EMPLOYMENT_TYPES,
   GENDER_PREFERENCES,
+  GENDER_PREFERENCE_LABELS,
   CAREER_JOB_STATUSES,
 } = require("./careerJob.model");
 const {
@@ -70,8 +71,11 @@ const normalizeJobInput = (body = {}, { partial = false } = {}) => {
     else out[key] = value;
   };
 
-  const readEnum = (key, values, label) => {
-    if (body[key] === undefined || body[key] === null || body[key] === "") return;
+  const readEnum = (key, values, label, { required = false } = {}) => {
+    if (body[key] === undefined || body[key] === null || body[key] === "") {
+      if (required) errors.push(`${label} is required`);
+      return;
+    }
     const raw = text(body[key]);
     const match = values.find((value) => value.toLowerCase() === raw.toLowerCase());
     if (!match) errors.push(`${label} must be one of: ${values.join(", ")}`);
@@ -102,40 +106,25 @@ const normalizeJobInput = (body = {}, { partial = false } = {}) => {
   };
 
   readText("title", "Job title", { required: true, max: 150 });
-  readText("slug", "Slug", { max: 120 });
   readText("department", "Department", { required: true, max: 120 });
   readText("location", "Location", { required: true, max: 150 });
   readEnum("employmentType", EMPLOYMENT_TYPES, "Employment type");
   readText("experience", "Experience", { max: 120 });
-  readEnum("genderPreference", GENDER_PREFERENCES, "Gender preference");
+  readEnum("genderPreference", GENDER_PREFERENCES, "Gender preference", {
+    required: !partial,
+  });
   readText("description", "Job description", { required: true, max: 20000 });
   readListField("requirements", "Requirements");
   readListField("skills", "Skills");
   readEnum("status", CAREER_JOB_STATUSES, "Status");
-  readInteger("openings", "Openings", { min: 0, max: 10000 });
   readInteger("sortOrder", "Sort order");
-
-  if (body.applicationDeadline !== undefined) {
-    if (body.applicationDeadline === null || body.applicationDeadline === "") {
-      out.applicationDeadline = null;
-    } else {
-      const deadline = new Date(body.applicationDeadline);
-      if (Number.isNaN(deadline.getTime())) {
-        errors.push("Application deadline must be a valid date");
-      } else {
-        out.applicationDeadline = deadline;
-      }
-    }
-  }
 
   if (errors.length) throw badRequest(errors.join(", "));
 
   return out;
 };
 
-const isAcceptingApplications = (job) =>
-  Boolean(job && job.status === "published") &&
-  (!job.applicationDeadline || new Date(job.applicationDeadline).getTime() >= Date.now());
+const isAcceptingApplications = (job) => Boolean(job && job.status === "published");
 
 const jobBaseView = (job) => ({
   id: String(job._id ?? job.id ?? ""),
@@ -145,12 +134,12 @@ const jobBaseView = (job) => ({
   location: job.location ?? "",
   employmentType: job.employmentType ?? "Full-time",
   experience: job.experience ?? "",
-  genderPreference: job.genderPreference ?? "Any",
+  genderPreference: job.genderPreference ?? "",
+  genderPreferenceLabel:
+    GENDER_PREFERENCE_LABELS[job.genderPreference] ?? job.genderPreference ?? "",
   description: job.description ?? "",
   requirements: Array.isArray(job.requirements) ? job.requirements : [],
   skills: Array.isArray(job.skills) ? job.skills : [],
-  openings: typeof job.openings === "number" ? job.openings : 0,
-  applicationDeadline: job.applicationDeadline ?? null,
   publishedAt: job.publishedAt ?? null,
   createdAt: job.createdAt ?? null,
   updatedAt: job.updatedAt ?? null,
@@ -220,13 +209,11 @@ const createJob = async (body = {}, admin = null) => {
   const payload = normalizeJobInput(body);
 
   payload.status = payload.status || "draft";
-  payload.genderPreference = payload.genderPreference || "Any";
   payload.publishedAt = payload.status === "published" ? new Date() : null;
   payload.createdBy = admin?.id || null;
   payload.updatedBy = admin?.id || null;
 
-  const slugBase = payload.slug || payload.title;
-  delete payload.slug;
+  const slugBase = payload.title;
 
   let lastError = null;
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -326,12 +313,6 @@ const updateJob = async (id, body = {}, admin = null) => {
 
   /* Status only changes through PATCH /jobs/:id/status. */
   delete payload.status;
-
-  /* Slug changes only when explicitly given, so public URLs stay stable. */
-  if (payload.slug !== undefined) {
-    if (payload.slug) payload.slug = await generateUniqueSlug(payload.slug, job._id);
-    else delete payload.slug;
-  }
 
   Object.assign(job, payload);
   job.updatedBy = admin?.id || job.updatedBy;
