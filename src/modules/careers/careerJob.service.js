@@ -177,7 +177,6 @@ const jobBaseView = (job) => ({
   salaryMax: typeof job.salaryMax === "number" ? job.salaryMax : null,
   salaryNegotiable: Boolean(job.salaryNegotiable),
   educationQualification: job.educationQualification ?? "",
-  genderPreference: job.genderPreference ?? "",
   genderPreferenceLabel:
     GENDER_PREFERENCE_LABELS[job.genderPreference] ?? job.genderPreference ?? "",
   description: job.description ?? "",
