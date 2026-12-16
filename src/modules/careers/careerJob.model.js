@@ -10,13 +10,20 @@ Sirf `published` jobs public API me aate hain. Jobs ko permanently delete
 nahi karte — `archived` status se hide karte hain taaki purani applications
 (jo jobId ya jobTitleSnapshot rakhti hain) samajh me aati rahein.
 
-`genderPreference` default "Any" hai. Iska use candidate ko automatically
-reject karne ke liye NAHI hota — posting ki information ke liye hai.
+`genderPreference` required hai (Any / Male / Female / Other). Iska use candidate ko
+automatically reject karne ke liye NAHI hota — posting ki information ke liye hai.
+Display labels: Any -> "Both", Male -> "Male", Female -> "Female", Other -> "Other".
 ==========================================
 */
 
 const EMPLOYMENT_TYPES = ["Full-time", "Part-time", "Contract", "Internship"];
-const GENDER_PREFERENCES = ["Any", "Male", "Female"];
+const GENDER_PREFERENCES = ["Any", "Male", "Female", "Other"];
+const GENDER_PREFERENCE_LABELS = {
+  Any: "Both",
+  Male: "Male",
+  Female: "Female",
+  Other: "Other",
+};
 const CAREER_JOB_STATUSES = ["draft", "published", "closed", "archived"];
 
 const careerJobSchema = new mongoose.Schema(
@@ -69,11 +76,11 @@ const careerJobSchema = new mongoose.Schema(
 
     genderPreference: {
       type: String,
+      required: [true, "Gender preference is required"],
       enum: {
         values: GENDER_PREFERENCES,
         message: `Gender preference must be one of: ${GENDER_PREFERENCES.join(", ")}`,
       },
-      default: "Any",
     },
 
     description: {
@@ -91,21 +98,6 @@ const careerJobSchema = new mongoose.Schema(
     skills: {
       type: [String],
       default: [],
-    },
-
-    openings: {
-      type: Number,
-      default: 1,
-      min: [0, "Openings cannot be negative"],
-      validate: {
-        validator: (value) => value === undefined || value === null || Number.isInteger(value),
-        message: "Openings must be a whole number",
-      },
-    },
-
-    applicationDeadline: {
-      type: Date,
-      default: null,
     },
 
     status: {
@@ -159,5 +151,6 @@ module.exports = {
   CareerJob,
   EMPLOYMENT_TYPES,
   GENDER_PREFERENCES,
+  GENDER_PREFERENCE_LABELS,
   CAREER_JOB_STATUSES,
 };
