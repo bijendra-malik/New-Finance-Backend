@@ -165,6 +165,20 @@ const normalizeJobInput = (body = {}, { partial = false } = {}) => {
 
 const isAcceptingApplications = (job) => Boolean(job && job.status === "published");
 
+const NEGOTIABLE_SALARY_TEXT = "Depends on experience & qualification";
+
+/** Readable salary text, e.g. "₹20,000 – ₹30,000 / month". Empty when no salary info. */
+const salaryLabelOf = (job) => {
+  if (job.salaryNegotiable) return NEGOTIABLE_SALARY_TEXT;
+  const min = typeof job.salaryMin === "number" ? job.salaryMin : null;
+  const max = typeof job.salaryMax === "number" ? job.salaryMax : null;
+  const rupees = (value) => `₹${value.toLocaleString("en-IN")}`;
+  if (min !== null && max !== null) return `${rupees(min)} – ${rupees(max)} / month`;
+  if (min !== null) return `From ${rupees(min)} / month`;
+  if (max !== null) return `Up to ${rupees(max)} / month`;
+  return "";
+};
+
 const jobBaseView = (job) => ({
   id: String(job._id ?? job.id ?? ""),
   title: job.title ?? "",
@@ -176,6 +190,7 @@ const jobBaseView = (job) => ({
   salaryMin: typeof job.salaryMin === "number" ? job.salaryMin : null,
   salaryMax: typeof job.salaryMax === "number" ? job.salaryMax : null,
   salaryNegotiable: Boolean(job.salaryNegotiable),
+  salaryLabel: salaryLabelOf(job),
   educationQualification: job.educationQualification ?? "",
   genderPreferenceLabel:
     GENDER_PREFERENCE_LABELS[job.genderPreference] ?? job.genderPreference ?? "",
