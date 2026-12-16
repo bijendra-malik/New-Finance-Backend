@@ -51,8 +51,6 @@ const jobDoc = (overrides = {}) => ({
   description: "Handle loan applications and customer follow-ups.",
   requirements: ["Graduate"],
   skills: ["Excel"],
-  openings: 2,
-  applicationDeadline: null,
   status: "published",
   sortOrder: 0,
   publishedAt: new Date("2026-12-01T10:00:00.000Z"),
@@ -189,7 +187,7 @@ afterEach(() => {
 /* ------------------------------ CareerJob service ----------------------------- */
 
 describe("CareerJob service", () => {
-  it("admin can create a job; defaults to draft with Any gender preference", async () => {
+  it("admin can create a job; defaults to draft and keeps the chosen gender preference", async () => {
     jest.spyOn(CareerJob, "exists").mockResolvedValue(null);
     const createSpy = jest.spyOn(CareerJob, "create").mockImplementation(async (payload) => ({
       ...payload,
@@ -203,7 +201,11 @@ describe("CareerJob service", () => {
         title: "Loan Officer",
         department: "Operations",
         location: "Mumbai",
+        genderPreference: "Female",
         description: "Handle loan applications.",
+        slug: "different-slug",
+        openings: 10,
+        applicationDeadline: "2026-12-01",
         status: "archived",
         createdBy: "attacker",
       },
@@ -213,7 +215,9 @@ describe("CareerJob service", () => {
     expect(createSpy).toHaveBeenCalledTimes(1);
     const saved = createSpy.mock.calls[0][0];
     expect(saved.slug).toBe("loan-officer");
-    expect(saved.genderPreference).toBe("Any");
+    expect(saved).not.toHaveProperty("openings");
+    expect(saved).not.toHaveProperty("applicationDeadline");
+    expect(saved.genderPreference).toBe("Female");
     expect(saved.createdBy).toBe(ADMIN_ID);
     expect(saved.publishedAt).toBeNull();
     expect(job.status).toBe("archived");
@@ -228,7 +232,13 @@ describe("CareerJob service", () => {
     }));
 
     await jobService.createJob(
-      { title: "Clerk", department: "Admin", location: "Pune", description: "Office work" },
+      {
+        title: "Clerk",
+        department: "Admin",
+        location: "Pune",
+        genderPreference: "Any",
+        description: "Office work",
+      },
       { id: ADMIN_ID }
     );
     expect(createSpy.mock.calls[0][0].status).toBe("draft");
@@ -238,6 +248,7 @@ describe("CareerJob service", () => {
         title: "Clerk",
         department: "Admin",
         location: "Pune",
+        genderPreference: "Male",
         description: "Office work",
         status: "published",
       },
@@ -260,7 +271,13 @@ describe("CareerJob service", () => {
     }));
 
     await jobService.createJob(
-      { title: "Loan Officer", department: "Ops", location: "Mumbai", description: "Work" },
+      {
+        title: "Loan Officer",
+        department: "Ops",
+        location: "Mumbai",
+        genderPreference: "Any",
+        description: "Work",
+      },
       { id: ADMIN_ID }
     );
 
@@ -281,7 +298,13 @@ describe("CareerJob service", () => {
       .mockResolvedValueOnce({ _id: "taken" });
 
     const job = await jobService.createJob(
-      { title: "Cashier", department: "Finance", location: "Delhi", description: "Cash handling" },
+      {
+        title: "Cashier",
+        department: "Finance",
+        location: "Delhi",
+        genderPreference: "Female",
+        description: "Cash handling",
+      },
       { id: ADMIN_ID }
     );
 
@@ -296,6 +319,17 @@ describe("CareerJob service", () => {
       statusCode: 400,
     });
     expect(existsSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects a job without gender preference", async () => {
+    await expect(
+      jobService.createJob({
+        title: "Loan Officer",
+        department: "Operations",
+        location: "Mumbai",
+        description: "Handle loan applications.",
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
   });
 
   it("publishing sets publishedAt; draft clears it; archived keeps history", async () => {
@@ -374,11 +408,18 @@ describe("public job service", () => {
   });
 
   it("does not expose internal fields in public job view", () => {
-    const view = jobService.toPublicJobView(jobDoc());
+    const view = jobService.toPublicJobView(
+      jobDoc({
+        openings: 2,
+        applicationDeadline: new Date(Date.now() - 60_000),
+      })
+    );
     expect(view).not.toHaveProperty("createdBy");
     expect(view).not.toHaveProperty("updatedBy");
     expect(view).not.toHaveProperty("status");
     expect(view).not.toHaveProperty("sortOrder");
+    expect(view).not.toHaveProperty("openings");
+    expect(view).not.toHaveProperty("applicationDeadline");
     expect(view.isAcceptingApplications).toBe(true);
   });
 
@@ -424,7 +465,9 @@ describe("public job service", () => {
 
 describe("CareerApplication service", () => {
   it("submits a valid application using the job title from the database, not the client", async () => {
-    jest.spyOn(CareerJob, "findById").mockReturnValue({ lean: jest.fn().mockResolvedValue(jobDoc()) });
+    jest.spyOn(CareerJob, "findById").mockReturnValue({
+      lean: jest.fn().mockResolvedValue(jobDoc({ applicationDeadline: new Date(Date.now() - 60_000) })),
+    });
     jest.spyOn(CareerApplication, "exists").mockResolvedValue(null);
     const createSpy = jest
       .spyOn(CareerApplication, "create")
@@ -553,19 +596,6 @@ describe("CareerApplication service", () => {
       )
     ).rejects.toMatchObject({ statusCode: 400 });
 
-    jest
-      .spyOn(CareerJob, "findById")
-      .mockReturnValue({
-        lean: jest
-          .fn()
-          .mockResolvedValue(jobDoc({ applicationDeadline: new Date(Date.now() - 60_000) })),
-      });
-    await expect(
-      applicationService.createApplication(
-        { jobId: JOB_ID, fullName: "A B", email: "a@b.com", phone: "9876543210" },
-        pdfFile()
-      )
-    ).rejects.toMatchObject({ statusCode: 400 });
   });
 
   it("rejects missing required candidate fields", async () => {
@@ -889,6 +919,7 @@ describe("careers HTTP routes", () => {
         title: "Loan Officer",
         department: "Operations",
         location: "Mumbai",
+        genderPreference: "Female",
         description: "Handle loan applications.",
       }),
     });
