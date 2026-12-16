@@ -92,12 +92,11 @@ Success `200`:
       "location": "Mumbai",
       "employmentType": "Full-time",
       "experience": "1-3 years",
-      "genderPreference": "Any",
+      "genderPreference": "Female",
+      "genderPreferenceLabel": "Female",
       "description": "Handle loan applications...",
       "requirements": ["Graduate"],
       "skills": ["Excel", "Communication"],
-      "openings": 2,
-      "applicationDeadline": null,
       "publishedAt": "2026-12-15T10:00:00.000Z",
       "isAcceptingApplications": true,
       "createdAt": "2026-12-15T09:00:00.000Z",
@@ -108,7 +107,7 @@ Success `200`:
 }
 ```
 
-Internal fields (`createdBy`, `updatedBy`, `status`, `sortOrder`) public response me nahi aate.
+Internal fields (`createdBy`, `updatedBy`, `status`, `sortOrder`) public response me nahi aate. `genderPreferenceLabel` display ke liye hai: `Both` / `Male` / `Female` / `Other`.
 
 ### 2.2 Get published job detail
 
@@ -220,18 +219,15 @@ Body:
 
 | Field | Required | Rules |
 | --- | --- | --- |
-| `title` | Yes | 2–150 chars. Unique slug isi se banta hai |
-| `slug` | No | Letters/numbers/spaces/hyphens. Duplicate par `-2`, `-3` suffix |
+| `title` | Yes | 2–150 chars. Isse unique URL slug automatically generate hota hai |
 | `department` | Yes | 1–120 chars |
 | `location` | Yes | 1–150 chars |
 | `employmentType` | No | `Full-time` (default), `Part-time`, `Contract`, `Internship` |
 | `experience` | No | Max 120 chars |
-| `genderPreference` | No | `Any` (default), `Male`, `Female` |
+| `genderPreference` | Yes | `Male`, `Female`, `Any` (Both), `Other` |
 | `description` | Yes | 1–20000 chars |
 | `requirements` | No | String array (ya comma/newline string) |
 | `skills` | No | String array (ya comma/newline string) |
-| `openings` | No | Whole number, default `1` |
-| `applicationDeadline` | No | ISO date ya `null` |
 | `status` | No | `draft` (default), `published`, `closed`, `archived` |
 | `sortOrder` | No | Whole number, default `0` |
 
@@ -250,11 +246,10 @@ Example:
   "location": "Mumbai",
   "employmentType": "Full-time",
   "experience": "1-3 years",
-  "genderPreference": "Any",
+  "genderPreference": "Female",
   "description": "Handle loan applications and customer follow-ups.",
   "requirements": ["Graduate", "1+ year experience"],
   "skills": ["Excel", "Communication"],
-  "openings": 2,
   "status": "draft",
   "sortOrder": 1
 }
@@ -300,7 +295,8 @@ Content-Type: application/json
 Same fields as create, sab optional. Rules:
 
 - `status` is endpoint se **nahi** badalta — `400` `Use PATCH /api/admin/careers/jobs/:id/status to change status`.
-- `slug` tabhi badalta hai jab explicitly bheja jaye; duplicate par unique suffix lagta hai. Title badalne se purana slug waisa hi rehta hai (public URLs na tootein).
+- Slug create ke waqt title se generate hota hai; duplicate title par unique suffix lagta hai. Edit par slug stable rehta hai taaki public URLs na tootein.
+- `slug`, `openings`, aur `applicationDeadline` create/update body me nahi bhejne hain; ye job form/API contract ka hissa nahi hain.
 - `updatedBy` logged-in admin se set hota hai.
 
 Success `200`: `{ "success": true, "message": "Job updated successfully", "data": { ...job } }`
