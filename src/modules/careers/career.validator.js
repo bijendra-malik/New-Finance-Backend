@@ -54,6 +54,15 @@ const enumField = (field, label, values, { required = false } = {}) => {
 
 /* ------------------------------- Admin jobs ------------------------------- */
 
+const isBlank = (value) => value === undefined || value === null || value === "";
+const isWholeAmount = (value) => value === null || value === "" || (Number.isInteger(Number(value)) && Number(value) >= 0);
+
+const salaryField = (field, label) =>
+  body(field)
+    .optional({ nullable: true })
+    .custom(isWholeAmount)
+    .withMessage(`${label} must be a whole number, 0 or more`);
+
 const jobFieldRules = ({ required }) => [
   textField("title", "Job title", { required, min: 2, max: 150 }),
 
@@ -63,35 +72,16 @@ const jobFieldRules = ({ required }) => [
   textField("experience", "Experience", { min: 0, max: 120 }),
   textField("educationQualification", "Education qualification", { min: 0, max: 150 }),
 
-  body("salaryMin")
-    .optional({ nullable: true })
-    .custom(
-      (value) =>
-        value === null ||
-        value === "" ||
-        (Number.isInteger(Number(value)) && Number(value) >= 0)
-    )
-    .withMessage("Minimum salary must be a whole number, 0 or more"),
+  salaryField("salaryMin", "Minimum salary"),
+  salaryField("salaryMax", "Maximum salary"),
 
   body("salaryMax")
-    .optional({ nullable: true })
-    .custom(
-      (value) =>
-        value === null ||
-        value === "" ||
-        (Number.isInteger(Number(value)) && Number(value) >= 0)
-    )
-    .withMessage("Maximum salary must be a whole number, 0 or more"),
-
-  body("salaryMax").custom((value, { req }) => {
-    const min = req.body?.salaryMin;
-    const max = value;
-    const hasMin = min !== undefined && min !== null && min !== "";
-    const hasMax = max !== undefined && max !== null && max !== "";
-    if (!hasMin || !hasMax) return true;
-    return Number(max) >= Number(min);
-  })
-  .withMessage("Maximum salary must be at least the minimum salary"),
+    .custom((value, { req }) => {
+      const min = req.body?.salaryMin;
+      if (!isWholeAmount(value) || !isWholeAmount(min) || isBlank(value) || isBlank(min)) return true;
+      return Number(value) >= Number(min);
+    })
+    .withMessage("Maximum salary must be at least the minimum salary"),
 
   body("salaryNegotiable")
     .optional()

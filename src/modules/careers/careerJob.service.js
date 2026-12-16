@@ -112,31 +112,22 @@ const normalizeJobInput = (body = {}, { partial = false } = {}) => {
   readText("experience", "Experience", { max: 120 });
   readText("educationQualification", "Education qualification", { max: 150 });
 
-  if (body.salaryMin !== undefined) {
-    if (body.salaryMin === null || body.salaryMin === "") {
-      out.salaryMin = null;
-    } else {
-      const value = Number(body.salaryMin);
-      if (!Number.isInteger(value) || value < 0) {
-        errors.push("Minimum salary must be a whole number, 0 or more");
-      } else {
-        out.salaryMin = value;
-      }
+  const readSalary = (key, label) => {
+    if (body[key] === undefined) return;
+    if (body[key] === null || body[key] === "") {
+      out[key] = null;
+      return;
     }
-  }
+    const value = Number(body[key]);
+    if (!Number.isInteger(value) || value < 0) {
+      errors.push(`${label} must be a whole number, 0 or more`);
+    } else {
+      out[key] = value;
+    }
+  };
 
-  if (body.salaryMax !== undefined) {
-    if (body.salaryMax === null || body.salaryMax === "") {
-      out.salaryMax = null;
-    } else {
-      const value = Number(body.salaryMax);
-      if (!Number.isInteger(value) || value < 0) {
-        errors.push("Maximum salary must be a whole number, 0 or more");
-      } else {
-        out.salaryMax = value;
-      }
-    }
-  }
+  readSalary("salaryMin", "Minimum salary");
+  readSalary("salaryMax", "Maximum salary");
 
   if (body.salaryNegotiable !== undefined) {
     if (typeof body.salaryNegotiable !== "boolean") {
