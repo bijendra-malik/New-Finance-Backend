@@ -30,8 +30,7 @@ const logger = require("../../utils/logger");
 CareerApplication service.
 
 Public submit:
-  - jobId is optional; if given, the job must exist, be published and
-    before its deadline.
+  - jobId is optional; if given, the job must exist and be published.
   - job title comes from the database, never from the client.
   - resume is saved in private storage; DB stores only key + metadata.
   - if DB save fails, the saved file is removed.
@@ -120,10 +119,6 @@ const resolveJob = async (rawJobId) => {
     throw badRequest("This job is not accepting applications");
   }
 
-  if (job.applicationDeadline && new Date(job.applicationDeadline).getTime() < Date.now()) {
-    throw badRequest("This job is no longer accepting applications");
-  }
-
   return { jobId: job._id, jobTitleSnapshot: job.title || "Open Application" };
 };
 
@@ -149,8 +144,22 @@ const resumeView = (app, applicationId) => {
   };
 };
 
+/** Loads job details for a set of application jobIds, keyed by id. */
+const loadJobInfo = async (jobIds = []) => {
+  const ids = [...new Set(jobIds.filter((id) => isValidObjectId(id)).map(String))];
+  if (!ids.length) return new Map();
+
+  const jobs = await CareerJob.find({ _id: { $in: ids } })
+    .select("department location employmentType")
+    .lean();
+  return new Map(jobs.map((job) => [String(job._id), job]));
+};
+
+const jobInfoFor = (jobInfoMap, jobId) =>
+  jobId ? jobInfoMap.get(String(jobId)) ?? null : null;
+
 /** Admin response. detail=false skips notes/history to keep the list light. */
-const toAdminApplicationView = (doc, { detail = true } = {}) => {
+const toAdminApplicationView = (doc, { detail = true, jobInfo = null } = {}) => {
   const app = toPlain(doc);
   const id = String(app._id ?? app.id ?? "");
 
@@ -158,6 +167,9 @@ const toAdminApplicationView = (doc, { detail = true } = {}) => {
     id,
     jobId: app.jobId ? String(app.jobId) : null,
     jobTitleSnapshot: app.jobTitleSnapshot || "Open Application",
+    jobEmploymentType: jobInfo?.employmentType ?? "",
+    jobDepartment: jobInfo?.department ?? "",
+    jobLocation: jobInfo?.location ?? "",
     fullName: app.fullName ?? "",
     email: app.email ?? "",
     phone: app.phone ?? "",
@@ -314,8 +326,15 @@ const listApplications = async (query = {}) => {
     CareerApplication.countDocuments(filter),
   ]);
 
+  const jobInfoMap = await loadJobInfo(docs.map((doc) => doc.jobId));
+
   return {
-    data: docs.map((doc) => toAdminApplicationView(doc, { detail: false })),
+    data: docs.map((doc) =>
+      toAdminApplicationView(doc, {
+        detail: false,
+        jobInfo: jobInfoFor(jobInfoMap, doc.jobId),
+      })
+    ),
     pagination: paginationMeta(total, page, limit),
   };
 };
@@ -326,7 +345,11 @@ const getApplication = async (id) => {
   const application = await CareerApplication.findById(id).lean();
   if (!application) throw notFound();
 
-  return toAdminApplicationView(application, { detail: true });
+  const jobInfoMap = await loadJobInfo([application.jobId]);
+  return toAdminApplicationView(application, {
+    detail: true,
+    jobInfo: jobInfoFor(jobInfoMap, application.jobId),
+  });
 };
 
 const updateApplicationStatus = async (id, status, admin = null) => {
