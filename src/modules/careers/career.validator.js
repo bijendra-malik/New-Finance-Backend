@@ -61,6 +61,42 @@ const jobFieldRules = ({ required }) => [
   textField("location", "Location", { required, max: 150 }),
   enumField("employmentType", "Employment type", EMPLOYMENT_TYPES),
   textField("experience", "Experience", { min: 0, max: 120 }),
+  textField("educationQualification", "Education qualification", { min: 0, max: 150 }),
+
+  body("salaryMin")
+    .optional({ nullable: true })
+    .custom(
+      (value) =>
+        value === null ||
+        value === "" ||
+        (Number.isInteger(Number(value)) && Number(value) >= 0)
+    )
+    .withMessage("Minimum salary must be a whole number, 0 or more"),
+
+  body("salaryMax")
+    .optional({ nullable: true })
+    .custom(
+      (value) =>
+        value === null ||
+        value === "" ||
+        (Number.isInteger(Number(value)) && Number(value) >= 0)
+    )
+    .withMessage("Maximum salary must be a whole number, 0 or more"),
+
+  body("salaryMax").custom((value, { req }) => {
+    const min = req.body?.salaryMin;
+    const max = value;
+    const hasMin = min !== undefined && min !== null && min !== "";
+    const hasMax = max !== undefined && max !== null && max !== "";
+    if (!hasMin || !hasMax) return true;
+    return Number(max) >= Number(min);
+  })
+  .withMessage("Maximum salary must be at least the minimum salary"),
+
+  body("salaryNegotiable")
+    .optional()
+    .isBoolean()
+    .withMessage("Salary negotiable must be true or false"),
   enumField("genderPreference", "Gender preference", GENDER_PREFERENCES, {
     required,
   }),

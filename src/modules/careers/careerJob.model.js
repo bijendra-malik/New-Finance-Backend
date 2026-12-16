@@ -74,6 +74,38 @@ const careerJobSchema = new mongoose.Schema(
       maxlength: [120, "Experience is too long (max 120 characters)"],
     },
 
+    salaryMin: {
+      type: Number,
+      default: null,
+      min: [0, "Minimum salary cannot be negative"],
+      validate: {
+        validator: (value) => value === undefined || value === null || Number.isInteger(value),
+        message: "Minimum salary must be a whole number",
+      },
+    },
+
+    salaryMax: {
+      type: Number,
+      default: null,
+      min: [0, "Maximum salary cannot be negative"],
+      validate: {
+        validator: (value) => value === undefined || value === null || Number.isInteger(value),
+        message: "Maximum salary must be a whole number",
+      },
+    },
+
+    salaryNegotiable: {
+      type: Boolean,
+      default: false,
+    },
+
+    educationQualification: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: [150, "Education qualification is too long (max 150 characters)"],
+    },
+
     genderPreference: {
       type: String,
       required: [true, "Gender preference is required"],

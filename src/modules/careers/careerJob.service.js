@@ -110,6 +110,54 @@ const normalizeJobInput = (body = {}, { partial = false } = {}) => {
   readText("location", "Location", { required: true, max: 150 });
   readEnum("employmentType", EMPLOYMENT_TYPES, "Employment type");
   readText("experience", "Experience", { max: 120 });
+  readText("educationQualification", "Education qualification", { max: 150 });
+
+  if (body.salaryMin !== undefined) {
+    if (body.salaryMin === null || body.salaryMin === "") {
+      out.salaryMin = null;
+    } else {
+      const value = Number(body.salaryMin);
+      if (!Number.isInteger(value) || value < 0) {
+        errors.push("Minimum salary must be a whole number, 0 or more");
+      } else {
+        out.salaryMin = value;
+      }
+    }
+  }
+
+  if (body.salaryMax !== undefined) {
+    if (body.salaryMax === null || body.salaryMax === "") {
+      out.salaryMax = null;
+    } else {
+      const value = Number(body.salaryMax);
+      if (!Number.isInteger(value) || value < 0) {
+        errors.push("Maximum salary must be a whole number, 0 or more");
+      } else {
+        out.salaryMax = value;
+      }
+    }
+  }
+
+  if (body.salaryNegotiable !== undefined) {
+    if (typeof body.salaryNegotiable !== "boolean") {
+      errors.push("Salary negotiable must be true or false");
+    } else {
+      out.salaryNegotiable = body.salaryNegotiable;
+    }
+  }
+
+  /* Negotiable jobs keep no fixed range. */
+  if (out.salaryNegotiable === true) {
+    out.salaryMin = null;
+    out.salaryMax = null;
+  } else if (
+    typeof out.salaryMin === "number" &&
+    typeof out.salaryMax === "number" &&
+    out.salaryMax < out.salaryMin
+  ) {
+    errors.push("Maximum salary must be at least the minimum salary");
+  }
+
   readEnum("genderPreference", GENDER_PREFERENCES, "Gender preference", {
     required: !partial,
   });
@@ -134,6 +182,10 @@ const jobBaseView = (job) => ({
   location: job.location ?? "",
   employmentType: job.employmentType ?? "Full-time",
   experience: job.experience ?? "",
+  salaryMin: typeof job.salaryMin === "number" ? job.salaryMin : null,
+  salaryMax: typeof job.salaryMax === "number" ? job.salaryMax : null,
+  salaryNegotiable: Boolean(job.salaryNegotiable),
+  educationQualification: job.educationQualification ?? "",
   genderPreference: job.genderPreference ?? "",
   genderPreferenceLabel:
     GENDER_PREFERENCE_LABELS[job.genderPreference] ?? job.genderPreference ?? "",
