@@ -57,20 +57,13 @@ const enumField = (field, label, values, { required = false } = {}) => {
 const jobFieldRules = ({ required }) => [
   textField("title", "Job title", { required, min: 2, max: 150 }),
 
-  body("slug")
-    .optional({ values: "falsy" })
-    .isString()
-    .withMessage("Slug must be text")
-    .bail()
-    .trim()
-    .matches(/^[a-zA-Z0-9][a-zA-Z0-9 -]{0,119}$/)
-    .withMessage("Slug may contain letters, numbers, spaces and hyphens only"),
-
   textField("department", "Department", { required, max: 120 }),
   textField("location", "Location", { required, max: 150 }),
   enumField("employmentType", "Employment type", EMPLOYMENT_TYPES),
   textField("experience", "Experience", { min: 0, max: 120 }),
-  enumField("genderPreference", "Gender preference", GENDER_PREFERENCES),
+  enumField("genderPreference", "Gender preference", GENDER_PREFERENCES, {
+    required,
+  }),
   textField("description", "Job description", { required, max: 20000 }),
 
   body("requirements")
@@ -82,16 +75,6 @@ const jobFieldRules = ({ required }) => [
     .optional()
     .custom(isStringOrStringArray)
     .withMessage("Skills must be an array of strings"),
-
-  body("openings")
-    .optional({ values: "falsy" })
-    .isInt({ min: 0, max: 10000 })
-    .withMessage("Openings must be a whole number between 0 and 10000"),
-
-  body("applicationDeadline")
-    .optional({ nullable: true, checkFalsy: true })
-    .isISO8601()
-    .withMessage("Application deadline must be a valid date"),
 
   body("sortOrder").optional().isInt().withMessage("Sort order must be a whole number"),
 ];
