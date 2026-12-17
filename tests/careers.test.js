@@ -370,6 +370,23 @@ describe("CareerJob service", () => {
     expect(doc.updatedBy).toBe(ADMIN_ID);
     expect(doc.slug).toBe("loan-officer");
   });
+
+  it("deletes a job permanently and returns its id", async () => {
+    jest.spyOn(CareerJob, "findById").mockResolvedValue(jobDoc());
+    const deleteSpy = jest.spyOn(CareerJob, "deleteOne").mockResolvedValue({ deletedCount: 1 });
+
+    const result = await jobService.deleteJob(JOB_ID);
+
+    expect(deleteSpy).toHaveBeenCalledWith({ _id: JOB_ID });
+    expect(result).toEqual({ id: JOB_ID });
+  });
+
+  it("rejects deleting unknown or invalid job ids", async () => {
+    await expect(jobService.deleteJob("not-an-id")).rejects.toMatchObject({ statusCode: 400 });
+
+    jest.spyOn(CareerJob, "findById").mockResolvedValue(null);
+    await expect(jobService.deleteJob(JOB_ID)).rejects.toMatchObject({ statusCode: 404 });
+  });
 });
 
 /* ------------------------------- Public job APIs ------------------------------ */
@@ -1074,6 +1091,24 @@ describe("careers HTTP routes", () => {
     expect(body.success).toBe(true);
     expect(body.data.slug).toBe("loan-officer");
     expect(body.data.status).toBe("draft");
+  });
+
+  it("sub admin with careers.manage can delete a job; unauthorized users cannot", async () => {
+    const noToken = await request(`/api/admin/careers/jobs/${JOB_ID}`, { method: "DELETE" });
+    expect(noToken.status).toBe(401);
+
+    const token = adminWithRole("SubAdmin", ["careers.manage"]);
+    jest.spyOn(CareerJob, "findById").mockResolvedValue(jobDoc());
+    const deleteSpy = jest.spyOn(CareerJob, "deleteOne").mockResolvedValue({ deletedCount: 1 });
+
+    const response = await request(`/api/admin/careers/jobs/${JOB_ID}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(deleteSpy).toHaveBeenCalledWith({ _id: JOB_ID });
   });
 
   it("unauthorized users cannot view applications or resumes", async () => {

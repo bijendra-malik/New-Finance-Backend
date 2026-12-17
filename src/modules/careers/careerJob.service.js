@@ -23,7 +23,8 @@ CareerJob service.
 
 Public APIs only show `published` jobs.
 Admin APIs show draft/closed/archived jobs too.
-Jobs are never deleted — `archived` hides them.
+Admins can delete a job permanently; existing applications keep their job
+title snapshot so they stay readable.
 ==========================================
 */
 
@@ -414,6 +415,16 @@ const updateJobStatus = async (id, status, admin = null) => {
   return toAdminJobView(job);
 };
 
+const deleteJob = async (id) => {
+  if (!isValidObjectId(id)) throw badRequest("Invalid job id");
+
+  const job = await CareerJob.findById(id);
+  if (!job) throw notFound();
+
+  await CareerJob.deleteOne({ _id: job._id });
+  return { id: String(job._id) };
+};
+
 module.exports = {
   createJob,
   listPublicJobs,
@@ -422,5 +433,6 @@ module.exports = {
   getAdminJob,
   updateJob,
   updateJobStatus,
+  deleteJob,
   toPublicJobView,
 };

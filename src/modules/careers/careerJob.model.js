@@ -5,10 +5,10 @@ const mongoose = require("mongoose");
 CareerJob — job openings posted on the website careers page.
 
 Status lifecycle:
-  draft -> published -> closed -> archived
-Sirf `published` jobs public API me aate hain. Jobs ko permanently delete
-nahi karte — `archived` status se hide karte hain taaki purani applications
-(jo jobId ya jobTitleSnapshot rakhti hain) samajh me aati rahein.
+draft -> published -> closed -> archived
+Sirf `published` jobs public API me aate hain. Admin job ko permanently
+delete bhi kar sakta hai; applications apna `jobTitleSnapshot` rakh leti hain
+taaki purani applications samajh me aati rahein.
 
 `genderPreference` required hai (Any / Male / Female / Other). Iska use candidate ko
 automatically reject karne ke liye NAHI hota — posting ki information ke liye hai.

@@ -26,13 +26,14 @@ Saare routes adminAuth + `careers.manage` permission ke peeche hain:
   GET    /jobs/:id
   PATCH  /jobs/:id
   PATCH  /jobs/:id/status
+  DELETE /jobs/:id
   GET    /applications
   GET    /applications/:id
   PATCH  /applications/:id/status
   POST   /applications/:id/notes
   GET    /applications/:id/resume
 
-Jobs/applications permanently delete karne ka koi endpoint nahi hai.
+Jobs can be deleted permanently. Applications are not deleted.
 ==========================================
 */
 
@@ -44,6 +45,7 @@ router.get("/jobs", careerJobController.listAdminJobs);
 router.get("/jobs/:id", careerJobController.getAdminJob);
 router.patch("/jobs/:id", updateJobValidator, careerJobController.updateJob);
 router.patch("/jobs/:id/status", updateJobStatusValidator, careerJobController.updateJobStatus);
+router.delete("/jobs/:id", careerJobController.deleteJob);
 
 /* ---------------------------- Applications --------------------------- */
 router.get("/applications", careerApplicationController.listApplications);

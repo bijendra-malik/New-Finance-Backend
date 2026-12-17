@@ -84,6 +84,20 @@ exports.updateJobStatus = async (req, res, next) => {
   }
 };
 
+/* Delete job — DELETE /api/admin/careers/jobs/:id */
+exports.deleteJob = async (req, res, next) => {
+  try {
+    const result = await careerJobService.deleteJob(req.params.id);
+    res.json({
+      success: true,
+      message: "Job deleted successfully",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /* Public list — GET /api/careers/jobs (published only) */
 exports.listPublicJobs = async (req, res, next) => {
   try {
