@@ -6,6 +6,7 @@ const { listActivity } = require("./adminActivity.service");
 const { isSuperAdmin, isSubAdmin, hasPermission, isFranchiseScope } = require("./adminLoanAccess");
 const Franchise = require("../franchise/franchise.model");
 const { FranchiseNotificationRead } = require("../franchise/franchiseNotification.model");
+const { CareerApplication } = require("../careers/careerApplication.model");
 const { FRANCHISE_STATUS } = require("../../constants/roles");
 const { MODELS } = require("../loans/shared/loanModels");
 const { RESOURCE_ROUTES } = require("../loans/shared/adminStatus.service");
@@ -257,6 +258,46 @@ const buildFranchiseNotification = (franchise) => {
   };
 };
 
+/* -------------------------------- careers -------------------------------- */
+
+/*
+Naya career application — sirf un admins ko dikhta hai jinke paas
+`careers.manage` permission hai (SuperAdmin ko hamesha). Application delete
+hone par uski notification khud feed se hat jaati hai, kyunki feed DB se
+derive hoti hai (koi alag copy nahi).
+*/
+const buildCareerNotification = (application) => {
+  const id = application._id ? String(application._id) : "";
+  const name = application.fullName || "A candidate";
+  const jobTitle = application.jobTitleSnapshot || "Open Application";
+  const contact = [application.email, application.phone].filter(Boolean).join(" · ");
+  const experience = application.experience ? `Experience: ${application.experience}` : "";
+  const body = [contact, experience].filter(Boolean).join(" · ");
+
+  return {
+    key: `career:${id}`,
+    source: "career",
+    kind: "career",
+    priority: "normal",
+    rank: 2,
+    activityType: "career_application",
+    title: `${name} applied for ${jobTitle}`,
+    body,
+    actorName: name,
+    /* Candidate admin nahi hai — role chip/filters me count na ho. */
+    actorRole: "",
+    entity: "career",
+    entityId: id,
+    applicationId: "",
+    applicationNo: null,
+    productLabel: jobTitle,
+    slug: "",
+    suggestedStatus: null,
+    path: id ? `/careers/applications?open=${encodeURIComponent(id)}` : "/careers/applications",
+    createdAt: asIso(application.createdAt),
+  };
+};
+
 const sortNotifications = (items) =>
   [...items].sort((left, right) => {
     const priority =
@@ -373,7 +414,21 @@ const listNotifications = async (viewer, query = {}) => {
   const franchiseScopedViewer =
     isFranchiseScope(viewer) && !viewerIsSuper && !isSubAdmin(viewer);
 
-  const [activity, reviews] = await Promise.all([activityPromise, reviewsPromise]);
+  /* Careers feed sirf `careers.manage` wale admins ko milti hai. */
+  const seesCareers = hasPermission(viewer, "careers.manage");
+  const careersPromise = seesCareers
+    ? CareerApplication.find(since ? { createdAt: { $gte: since } } : {})
+        .select("fullName jobTitleSnapshot email phone experience createdAt")
+        .sort({ createdAt: -1 })
+        .limit(MAX_SCAN)
+        .lean()
+    : Promise.resolve([]);
+
+  const [activity, reviews, careers] = await Promise.all([
+    activityPromise,
+    reviewsPromise,
+    careersPromise,
+  ]);
 
   if (activity) {
     const viewerId = viewer?.id ? String(viewer.id) : "";
@@ -409,6 +464,10 @@ const listNotifications = async (viewer, query = {}) => {
     */
     if (viewerIsPlainAdmin) item.body = "";
     items.push(item);
+  });
+
+  careers.forEach((application) => {
+    items.push(buildCareerNotification(application));
   });
 
   if (viewerIsSuper) {
