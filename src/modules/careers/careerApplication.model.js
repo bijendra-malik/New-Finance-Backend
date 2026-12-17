@@ -115,6 +115,46 @@ const statusHistorySchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    /* Interview schedule — sirf tab jab status "interview" me change ho (optional). */
+    interviewDate: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 10,
+    },
+    interviewTime: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 5,
+    },
+  },
+  { _id: false }
+);
+
+/* Last candidate email attempt — admin card par sent/failed/sending dikhane ke liye. */
+const lastEmailSchema = new mongoose.Schema(
+  {
+    type: {
+      type: String,
+      enum: ["application_received", "status_update"],
+      default: "status_update",
+    },
+    status: {
+      type: String,
+      enum: ["sending", "sent", "failed"],
+      default: "sending",
+    },
+    to: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 160,
+    },
+    at: {
+      type: Date,
+      default: Date.now,
+    },
   },
   { _id: false }
 );
@@ -205,6 +245,11 @@ const careerApplicationSchema = new mongoose.Schema(
     statusHistory: {
       type: [statusHistorySchema],
       default: [],
+    },
+
+    lastEmail: {
+      type: lastEmailSchema,
+      default: null,
     },
 
     /* Spam tracking — public endpoint hone ki wajah se IP record karte hain. */

@@ -78,7 +78,11 @@ exports.updateApplicationStatus = async (req, res, next) => {
     const application = await careerApplicationService.updateApplicationStatus(
       req.params.id,
       req.body?.status,
-      req.admin
+      req.admin,
+      {
+        interviewDate: req.body?.interviewDate,
+        interviewTime: req.body?.interviewTime,
+      }
     );
     res.json({
       success: true,

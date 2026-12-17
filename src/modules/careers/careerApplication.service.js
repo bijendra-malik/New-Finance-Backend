@@ -58,6 +58,69 @@ const conflict = (message) => httpError(409, message);
 const adminLabel = (admin) =>
   admin?.name || admin?.loginId || admin?.email || "Admin";
 
+/* Optional interview schedule: date YYYY-MM-DD and time HH:MM. */
+const normalizeInterview = (options = {}) => {
+  const interviewDate = text(options.interviewDate);
+  const interviewTime = text(options.interviewTime);
+
+  if (interviewDate) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(interviewDate);
+    const date = match ? new Date(`${interviewDate}T00:00:00.000Z`) : null;
+    if (
+      !match ||
+      Number.isNaN(date?.getTime()) ||
+      date.toISOString().slice(0, 10) !== interviewDate
+    ) {
+      throw badRequest("Interview date must be YYYY-MM-DD");
+    }
+  }
+  if (interviewTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(interviewTime)) {
+    throw badRequest("Interview time must be HH:MM");
+  }
+
+  return { interviewDate, interviewTime };
+};
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+const formatInterviewDate = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(value));
+  if (!match) return "";
+  const month = MONTH_NAMES[Number(match[2]) - 1];
+  if (!month) return "";
+  return `${Number(match[3])} ${month} ${match[1]}`;
+};
+
+const formatInterviewTime = (value) => {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text(value));
+  if (!match) return "";
+  const hour = Number(match[1]);
+  return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`;
+};
+
+/* Saves the last candidate email result without touching other fields. */
+const saveLastEmail = async (applicationId, lastEmail) => {
+  if (!applicationId) return;
+  try {
+    await CareerApplication.updateOne({ _id: applicationId }, { $set: { lastEmail } });
+  } catch (error) {
+    logger.warn(`Could not save email status: ${error.message}`);
+  }
+};
+
 /** Validates and whitelists public form fields (mass-assignment guard). */
 const normalizeApplicationInput = (body = {}) => {
   const errors = [];
@@ -180,6 +243,14 @@ const toAdminApplicationView = (doc, { detail = true, jobInfo = null } = {}) => 
     status: app.status ?? "new",
     createdAt: app.createdAt ?? null,
     updatedAt: app.updatedAt ?? null,
+    lastEmail: app.lastEmail?.status
+      ? {
+          type: app.lastEmail.type ?? "",
+          status: app.lastEmail.status,
+          to: app.lastEmail.to ?? "",
+          at: app.lastEmail.at ?? null,
+        }
+      : null,
   };
 
   if (detail) {
@@ -196,6 +267,8 @@ const toAdminApplicationView = (doc, { detail = true, jobInfo = null } = {}) => 
       changedBy: entry.changedBy ? String(entry.changedBy) : null,
       changedByName: entry.changedByName ?? "",
       changedAt: entry.changedAt ?? null,
+      interviewDate: entry.interviewDate ?? "",
+      interviewTime: entry.interviewTime ?? "",
     }));
   }
 
@@ -266,12 +339,14 @@ const buildApplicationReceivedEmail = (application) => {
 
 const notifyApplicant = (application) => {
   const mail = buildApplicationReceivedEmail(application);
+  const applicationId = application._id ?? application.id;
+  const to = application.email;
 
   /* Email failure never invalidates the saved application. */
   Promise.resolve()
     .then(async () => {
       const sent = await sendEmail({
-        to: application.email,
+        to,
         subject: mail.subject,
         text: mail.text,
         html: mail.html,
@@ -279,8 +354,22 @@ const notifyApplicant = (application) => {
       if (!sent) {
         logger.warn(`Career application confirmation email not sent for application ${application._id}`);
       }
+      await saveLastEmail(applicationId, {
+        type: "application_received",
+        status: sent ? "sent" : "failed",
+        to,
+        at: new Date(),
+      });
     })
-    .catch((error) => logger.warn(`Career application email failed: ${error.message}`));
+    .catch(async (error) => {
+      logger.warn(`Career application email failed: ${error.message}`);
+      await saveLastEmail(applicationId, {
+        type: "application_received",
+        status: "failed",
+        to,
+        at: new Date(),
+      });
+    });
 };
 
 /* Status change email text for the candidate. */
@@ -317,11 +406,13 @@ const STATUS_EMAILS = {
   },
 };
 
-const buildStatusEmail = (application, mail) => {
+const buildStatusEmail = (application, mail, interview = {}) => {
   const name = application.fullName || "Candidate";
   const jobTitle = application.jobTitleSnapshot || "Open Application";
   const referenceId = String(application._id ?? application.id ?? "");
   const statusLabel = mail.label;
+  const interviewDateLabel = formatInterviewDate(interview.interviewDate);
+  const interviewTimeLabel = formatInterviewTime(interview.interviewTime);
 
   const lines = [
     `Hi ${name},`,
@@ -330,8 +421,23 @@ const buildStatusEmail = (application, mail) => {
     mail.line,
     mail.nextStep,
   ];
+  if (interviewDateLabel) lines.push(`Interview date: ${interviewDateLabel}`);
+  if (interviewTimeLabel) lines.push(`Interview time: ${interviewTimeLabel}`);
   if (referenceId) lines.push("", `Application ID: ${referenceId}`);
   lines.push("", "Regards,", "Indexia Finance Careers Team");
+
+  const interviewHtml =
+    interviewDateLabel || interviewTimeLabel
+      ? `<div style="margin:0 0 16px;padding:12px 16px;background:#fff7ed;border-radius:8px;font-size:13px;color:#0f172a;">${
+          interviewDateLabel
+            ? `<p style="margin:0 0 4px;">Interview date: <strong>${escapeHtml(interviewDateLabel)}</strong></p>`
+            : ""
+        }${
+          interviewTimeLabel
+            ? `<p style="margin:0;">Interview time: <strong>${escapeHtml(interviewTimeLabel)}</strong></p>`
+            : ""
+        }</div>`
+      : "";
 
   const html = careerEmailHtml({
     heading: "Application update",
@@ -343,6 +449,7 @@ const buildStatusEmail = (application, mail) => {
       </p>
       <p style="margin:0 0 8px;">${escapeHtml(mail.line)}</p>
       <p style="margin:0 0 16px;">${escapeHtml(mail.nextStep)}</p>
+      ${interviewHtml}
       ${applicationIdHtml(referenceId)}
       <p style="margin:0;">Regards,<br/>Indexia Finance Careers Team</p>
     `,
@@ -351,17 +458,19 @@ const buildStatusEmail = (application, mail) => {
   return { text: lines.join("\n"), html };
 };
 
-const notifyStatusChange = (application) => {
+const notifyStatusChange = (application, interview = {}) => {
   const mail = STATUS_EMAILS[application.status];
   if (!mail || !application.email) return;
 
-  const content = buildStatusEmail(application, mail);
+  const content = buildStatusEmail(application, mail, interview);
+  const applicationId = application._id ?? application.id;
+  const to = application.email;
 
   /* Email failure never invalidates the status update. */
   Promise.resolve()
     .then(async () => {
       const sent = await sendEmail({
-        to: application.email,
+        to,
         subject: mail.subject,
         text: content.text,
         html: content.html,
@@ -369,8 +478,22 @@ const notifyStatusChange = (application) => {
       if (!sent) {
         logger.warn(`Career status email not sent for application ${application._id}`);
       }
+      await saveLastEmail(applicationId, {
+        type: "status_update",
+        status: sent ? "sent" : "failed",
+        to,
+        at: new Date(),
+      });
     })
-    .catch((error) => logger.warn(`Career status email failed: ${error.message}`));
+    .catch(async (error) => {
+      logger.warn(`Career status email failed: ${error.message}`);
+      await saveLastEmail(applicationId, {
+        type: "status_update",
+        status: "failed",
+        to,
+        at: new Date(),
+      });
+    });
 };
 
 const createApplication = async (body = {}, file = null, meta = {}) => {
@@ -403,6 +526,12 @@ const createApplication = async (body = {}, file = null, meta = {}) => {
       status: "new",
       internalNotes: [],
       statusHistory: [],
+      lastEmail: {
+        type: "application_received",
+        status: "sending",
+        to: payload.email,
+        at: new Date(),
+      },
       ...(meta?.ip ? { ip: String(meta.ip).slice(0, 45) } : {}),
     });
   } catch (error) {
@@ -527,13 +656,15 @@ const getApplication = async (id) => {
   });
 };
 
-const updateApplicationStatus = async (id, status, admin = null) => {
+const updateApplicationStatus = async (id, status, admin = null, interview = {}) => {
   if (!isValidObjectId(id)) throw badRequest("Invalid application id");
 
   const nextStatus = text(status).toLowerCase();
   if (!APPLICATION_STATUSES.includes(nextStatus)) {
     throw badRequest(`Status must be one of: ${APPLICATION_STATUSES.join(", ")}`);
   }
+
+  const { interviewDate, interviewTime } = normalizeInterview(interview);
 
   const application = await CareerApplication.findById(id);
   if (!application) throw notFound();
@@ -559,10 +690,19 @@ const updateApplicationStatus = async (id, status, admin = null) => {
     changedBy: admin?.id || null,
     changedByName: adminLabel(admin),
     changedAt: new Date(),
+    ...(nextStatus === "interview" ? { interviewDate, interviewTime } : {}),
   });
+  if (application.email) {
+    application.lastEmail = {
+      type: "status_update",
+      status: "sending",
+      to: application.email,
+      at: new Date(),
+    };
+  }
 
   await application.save();
-  notifyStatusChange(application);
+  notifyStatusChange(application, nextStatus === "interview" ? { interviewDate, interviewTime } : {});
   return toAdminApplicationView(application, { detail: true });
 };
 

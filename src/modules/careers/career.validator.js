@@ -162,6 +162,22 @@ const createApplicationValidator = [
 
 const updateApplicationStatusValidator = [
   enumField("status", "Status", APPLICATION_STATUSES, { required: true }),
+  body("interviewDate")
+    .optional({ values: "falsy" })
+    .isString()
+    .withMessage("Interview date must be YYYY-MM-DD")
+    .bail()
+    .trim()
+    .matches(/^\d{4}-\d{2}-\d{2}$/)
+    .withMessage("Interview date must be YYYY-MM-DD"),
+  body("interviewTime")
+    .optional({ values: "falsy" })
+    .isString()
+    .withMessage("Interview time must be HH:MM")
+    .bail()
+    .trim()
+    .matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .withMessage("Interview time must be HH:MM"),
   handleValidationErrors,
 ];
 

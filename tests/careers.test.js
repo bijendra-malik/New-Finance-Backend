@@ -178,6 +178,7 @@ afterAll((done) => {
 beforeEach(() => {
   sendEmail.mockClear();
   sendEmail.mockResolvedValue(true);
+  jest.spyOn(CareerApplication, "updateOne").mockResolvedValue({ acknowledged: true });
 });
 
 afterEach(() => {
@@ -860,6 +861,188 @@ describe("admin application management", () => {
     expect(mail.text).not.toContain("now: shortlisted");
   });
 
+  it("includes optional interview date and time in the interview email and history", async () => {
+    sendEmail.mockClear();
+    const doc = {
+      ...applicationDoc({ status: "reviewing" }),
+      statusHistory: [],
+      save: jest.fn().mockResolvedValue(true),
+    };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+
+    const updated = await applicationService.updateApplicationStatus(
+      APPLICATION_ID,
+      "interview",
+      { id: ADMIN_ID, name: "Super Admin" },
+      { interviewDate: "2026-12-20", interviewTime: "14:30" }
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(doc.statusHistory[0]).toMatchObject({
+      newStatus: "interview",
+      interviewDate: "2026-12-20",
+      interviewTime: "14:30",
+    });
+    expect(updated.statusHistory[0]).toMatchObject({
+      interviewDate: "2026-12-20",
+      interviewTime: "14:30",
+    });
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const mail = sendEmail.mock.calls[0][0];
+    expect(mail.subject).toBe("Interview invitation — Indexia Finance");
+    expect(mail.text).toContain("Interview date: 20 Dec 2026");
+    expect(mail.text).toContain("Interview time: 2:30 PM");
+    expect(mail.html).toContain("Interview date: <strong>20 Dec 2026</strong>");
+    expect(mail.html).toContain("Interview time: <strong>2:30 PM</strong>");
+  });
+
+  it("keeps the generic interview email when no date or time is given", async () => {
+    sendEmail.mockClear();
+    const doc = {
+      ...applicationDoc({ status: "reviewing" }),
+      statusHistory: [],
+      save: jest.fn().mockResolvedValue(true),
+    };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+
+    await applicationService.updateApplicationStatus(APPLICATION_ID, "interview", {
+      id: ADMIN_ID,
+      name: "Super Admin",
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const mail = sendEmail.mock.calls[0][0];
+    expect(mail.text).toContain("Our team will contact you soon with the date and time.");
+    expect(mail.text).not.toContain("Interview date:");
+    expect(mail.html).not.toContain("Interview date:");
+  });
+
+  it("rejects invalid interview date or time values", async () => {
+    const doc = {
+      ...applicationDoc({ status: "reviewing" }),
+      statusHistory: [],
+      save: jest.fn().mockResolvedValue(true),
+    };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+
+    await expect(
+      applicationService.updateApplicationStatus(APPLICATION_ID, "interview", { id: ADMIN_ID }, {
+        interviewDate: "20-12-2026",
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      applicationService.updateApplicationStatus(APPLICATION_ID, "interview", { id: ADMIN_ID }, {
+        interviewDate: "2026-02-31",
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      applicationService.updateApplicationStatus(APPLICATION_ID, "interview", { id: ADMIN_ID }, {
+        interviewTime: "25:00",
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(doc.save).not.toHaveBeenCalled();
+  });
+
+  it("marks the application last email as sending, then sent after the mail succeeds", async () => {
+    sendEmail.mockClear();
+    const doc = {
+      ...applicationDoc({ status: "new" }),
+      statusHistory: [],
+      save: jest.fn().mockResolvedValue(true),
+    };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+    const updateSpy = jest.spyOn(CareerApplication, "updateOne").mockResolvedValue({ acknowledged: true });
+
+    const updated = await applicationService.updateApplicationStatus(APPLICATION_ID, "shortlisted", {
+      id: ADMIN_ID,
+      name: "Super Admin",
+    });
+
+    expect(doc.lastEmail).toMatchObject({
+      type: "status_update",
+      status: "sending",
+      to: "rahul@example.com",
+    });
+    expect(updated.lastEmail).toMatchObject({ status: "sending", type: "status_update" });
+
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      { _id: APPLICATION_ID },
+      {
+        $set: {
+          lastEmail: expect.objectContaining({
+            type: "status_update",
+            status: "sent",
+            to: "rahul@example.com",
+          }),
+        },
+      }
+    );
+  });
+
+  it("marks the last email as failed when the status mail fails", async () => {
+    sendEmail.mockImplementation(() => Promise.resolve(false));
+    const doc = {
+      ...applicationDoc({ status: "new" }),
+      statusHistory: [],
+      save: jest.fn().mockResolvedValue(true),
+    };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+    const updateSpy = jest.spyOn(CareerApplication, "updateOne").mockResolvedValue({ acknowledged: true });
+
+    await applicationService.updateApplicationStatus(APPLICATION_ID, "rejected", {
+      id: ADMIN_ID,
+      name: "Super Admin",
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      { _id: APPLICATION_ID },
+      {
+        $set: {
+          lastEmail: expect.objectContaining({ type: "status_update", status: "failed" }),
+        },
+      }
+    );
+  });
+
+  it("marks the last email as failed when the apply confirmation mail rejects", async () => {
+    jest.spyOn(CareerJob, "findById").mockReturnValue({ lean: jest.fn().mockResolvedValue(jobDoc()) });
+    jest.spyOn(CareerApplication, "exists").mockResolvedValue(null);
+    jest
+      .spyOn(CareerApplication, "create")
+      .mockImplementation(async (payload) => ({ ...payload, _id: APPLICATION_ID }));
+    sendEmail.mockImplementation(() => Promise.reject(new Error("SMTP down")));
+    const updateSpy = jest.spyOn(CareerApplication, "updateOne").mockResolvedValue({ acknowledged: true });
+
+    await applicationService.createApplication(
+      {
+        jobId: JOB_ID,
+        fullName: "Rahul Sharma",
+        email: "rahul@example.com",
+        phone: "9876543210",
+      },
+      pdfFile()
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      { _id: APPLICATION_ID },
+      {
+        $set: {
+          lastEmail: expect.objectContaining({
+            type: "application_received",
+            status: "failed",
+            to: "rahul@example.com",
+          }),
+        },
+      }
+    );
+  });
+
   it("returns application counts per status for the dashboard summary", async () => {
     jest.spyOn(CareerApplication, "aggregate").mockResolvedValue([
       { _id: "new", count: 2 },
@@ -1019,6 +1202,30 @@ describe("careers validators", () => {
 
     const badNote = await runChain(addApplicationNoteValidator, { note: "   " });
     expect(badNote.passed).toBe(false);
+  });
+
+  it("accepts optional interview date/time and rejects bad formats", async () => {
+    const ok = await runChain(updateApplicationStatusValidator, {
+      status: "interview",
+      interviewDate: "2026-12-20",
+      interviewTime: "14:30",
+    });
+    expect(ok.passed).toBe(true);
+
+    const noInterview = await runChain(updateApplicationStatusValidator, { status: "shortlisted" });
+    expect(noInterview.passed).toBe(true);
+
+    const badDate = await runChain(updateApplicationStatusValidator, {
+      status: "interview",
+      interviewDate: "20-12-2026",
+    });
+    expect(badDate.passed).toBe(false);
+
+    const badTime = await runChain(updateApplicationStatusValidator, {
+      status: "interview",
+      interviewTime: "25:00",
+    });
+    expect(badTime.passed).toBe(false);
   });
 });
 
