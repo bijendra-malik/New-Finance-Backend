@@ -418,10 +418,9 @@ const updateJobStatus = async (id, status, admin = null) => {
 const deleteJob = async (id) => {
   if (!isValidObjectId(id)) throw badRequest("Invalid job id");
 
-  const job = await CareerJob.findById(id);
+  const job = await CareerJob.findByIdAndDelete(id);
   if (!job) throw notFound();
 
-  await CareerJob.deleteOne({ _id: job._id });
   return { id: String(job._id) };
 };
 
