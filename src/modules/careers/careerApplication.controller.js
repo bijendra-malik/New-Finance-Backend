@@ -108,6 +108,20 @@ exports.addApplicationNote = async (req, res, next) => {
   }
 };
 
+/* Admin delete application — DELETE /api/admin/careers/applications/:id */
+exports.deleteApplication = async (req, res, next) => {
+  try {
+    const result = await careerApplicationService.deleteApplication(req.params.id);
+    res.json({
+      success: true,
+      message: "Application deleted successfully",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /* Admin resume download — GET /api/admin/careers/applications/:id/resume */
 exports.downloadResume = async (req, res, next) => {
   try {

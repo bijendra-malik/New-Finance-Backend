@@ -948,6 +948,30 @@ describe("admin application management", () => {
     expect(superAdmin.next).toHaveBeenCalled();
   });
 
+  it("deletes an application and its resume file", async () => {
+    const key = "44444444-4444-4444-8444-444444444444.pdf";
+    fs.writeFileSync(path.join(getStorageDir(), key), pdfFile().buffer);
+    const doc = { ...applicationDoc(), resume: { ...applicationDoc().resume, storageKey: key } };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+    const deleteSpy = jest.spyOn(CareerApplication, "deleteOne").mockResolvedValue({ deletedCount: 1 });
+
+    const result = await applicationService.deleteApplication(APPLICATION_ID);
+
+    expect(deleteSpy).toHaveBeenCalledWith({ _id: APPLICATION_ID });
+    expect(result).toEqual({ id: APPLICATION_ID });
+    expect(fs.existsSync(path.join(getStorageDir(), key))).toBe(false);
+  });
+
+  it("rejects deleting unknown or invalid applications", async () => {
+    await expect(applicationService.deleteApplication("not-an-id")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(null);
+    await expect(applicationService.deleteApplication(APPLICATION_ID)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  });
+
   it("serves an authorized resume file from private storage", async () => {
     const key = "22222222-2222-4222-8222-222222222222.pdf";
     fs.writeFileSync(path.join(getStorageDir(), key), pdfFile().buffer);
@@ -1109,6 +1133,26 @@ describe("careers HTTP routes", () => {
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(deleteSpy).toHaveBeenCalledWith({ _id: JOB_ID });
+  });
+
+  it("sub admin with careers.manage can delete an application; unauthorized users cannot", async () => {
+    const noToken = await request(`/api/admin/careers/applications/${APPLICATION_ID}`, {
+      method: "DELETE",
+    });
+    expect(noToken.status).toBe(401);
+
+    const token = adminWithRole("SuperAdmin", []);
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(applicationDoc());
+    const deleteSpy = jest.spyOn(CareerApplication, "deleteOne").mockResolvedValue({ deletedCount: 1 });
+
+    const response = await request(`/api/admin/careers/applications/${APPLICATION_ID}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(deleteSpy).toHaveBeenCalledWith({ _id: APPLICATION_ID });
   });
 
   it("unauthorized users cannot view applications or resumes", async () => {

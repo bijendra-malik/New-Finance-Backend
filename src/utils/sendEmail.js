@@ -41,8 +41,12 @@ const sendEmail = async ({ to, subject, html, text }) => {
         console.log("Subject :", subject);
         console.log("Body    :", text || html);
         console.log("====================================");
+        return true;
       }
-      return true;
+      console.error(
+        `Email not sent to ${to}: SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS.`
+      );
+      return false;
     }
 
     await t.sendMail({
@@ -55,7 +59,7 @@ const sendEmail = async ({ to, subject, html, text }) => {
 
     return true;
   } catch (error) {
-    console.log("Email Send Error :", error.message);
+    console.error(`Email Send Error (to ${to}):`, error.message);
     return false;
   }
 };

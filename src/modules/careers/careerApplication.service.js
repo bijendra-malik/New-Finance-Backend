@@ -613,6 +613,19 @@ const getApplicationResume = async (id) => {
   };
 };
 
+const deleteApplication = async (id) => {
+  if (!isValidObjectId(id)) throw badRequest("Invalid application id");
+
+  const application = await CareerApplication.findById(id);
+  if (!application) throw notFound();
+
+  const storageKey = application.resume?.storageKey;
+  await CareerApplication.deleteOne({ _id: application._id });
+  if (storageKey) await removeResumeFile(storageKey);
+
+  return { id: String(application._id) };
+};
+
 module.exports = {
   createApplication,
   listApplications,
@@ -621,5 +634,6 @@ module.exports = {
   updateApplicationStatus,
   addApplicationNote,
   getApplicationResume,
+  deleteApplication,
   toPublicApplicationView,
 };

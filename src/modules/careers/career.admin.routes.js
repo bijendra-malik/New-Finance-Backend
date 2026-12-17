@@ -30,6 +30,7 @@ Saare routes adminAuth + `careers.manage` permission ke peeche hain:
   GET    /applications
   GET    /applications/:id
   PATCH  /applications/:id/status
+  DELETE /applications/:id
   POST   /applications/:id/notes
   GET    /applications/:id/resume
 
@@ -62,5 +63,6 @@ router.post(
   careerApplicationController.addApplicationNote
 );
 router.get("/applications/:id/resume", careerApplicationController.downloadResume);
+router.delete("/applications/:id", careerApplicationController.deleteApplication);
 
 module.exports = router;
