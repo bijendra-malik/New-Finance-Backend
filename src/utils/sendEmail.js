@@ -1,25 +1,43 @@
 const nodemailer = require("nodemailer");
+const dns = require("node:dns").promises;
+const net = require("node:net");
 
 let transporter = null;
 
 /*
-==========================================
+Render jaise hosts par IPv6 outbound nahi hota, aur Nodemailer IPv6 address
+choose kar leta hai (ENETUNREACH). Isliye SMTP host ko IPv4 me resolve karke
+connect karte hain; TLS SNI/cert check ke liye asli hostname `servername` me
+rakhte hain.
+*/
+const resolveIpv4 = async (host) => {
+  if (net.isIP(host) === 4) return host;
+  const { address } = await dns.lookup(host, { family: 4 });
+  return address;
+};
+
+/*
 Lazily builds the SMTP transporter. Returns null when SMTP env vars
 aren't configured yet, so callers can fall back to a safe dev log
 instead of crashing (mirrors utils/sendOTP.js).
-==========================================
 */
-const getTransporter = () => {
+const getTransporter = async () => {
   if (transporter) return transporter;
 
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+  const host = process.env.SMTP_HOST;
+  if (!host || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
     return null;
   }
 
+  const ipv4 = await resolveIpv4(host);
+  const port = Number(process.env.SMTP_PORT) || 587;
+
   transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT) || 587,
-    secure: Number(process.env.SMTP_PORT) === 465,
+    host: ipv4,
+    port,
+    secure: port === 465,
+    servername: host,
+    tls: { servername: host },
     /* Fail fast: warna blocked port par mail attempt minutes tak "Sending…" atak jata hai. */
     connectionTimeout: 15000,
     greetingTimeout: 15000,
@@ -35,7 +53,7 @@ const getTransporter = () => {
 
 const sendEmail = async ({ to, subject, html, text }) => {
   try {
-    const t = getTransporter();
+    const t = await getTransporter();
 
     if (!t) {
       if (process.env.NODE_ENV !== "production") {
@@ -48,9 +66,7 @@ const sendEmail = async ({ to, subject, html, text }) => {
         return { sent: true };
       }
       const reason = "SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS.";
-      console.error(
-        `Email not sent to ${to}: ${reason}`
-      );
+      console.error(`Email not sent to ${to}: ${reason}`);
       return { sent: false, error: reason };
     }
 

@@ -177,7 +177,7 @@ afterAll((done) => {
 
 beforeEach(() => {
   sendEmail.mockClear();
-  sendEmail.mockResolvedValue(true);
+  sendEmail.mockResolvedValue({ sent: true });
   jest.spyOn(CareerApplication, "updateOne").mockResolvedValue({ acknowledged: true });
 });
 
@@ -1119,7 +1119,7 @@ describe("admin application management", () => {
   });
 
   it("marks the last email as failed when the status mail fails", async () => {
-    sendEmail.mockImplementation(() => Promise.resolve(false));
+    sendEmail.mockResolvedValue({ sent: false, error: "Email was not sent" });
     const doc = {
       ...applicationDoc({ status: "new" }),
       statusHistory: [],
