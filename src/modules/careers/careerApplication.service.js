@@ -240,48 +240,110 @@ const notifyApplicant = (application) => {
 /* Status change email text for the candidate. */
 const STATUS_EMAILS = {
   reviewing: {
+    label: "Reviewing",
     subject: "Application under review — Indexia Finance",
     line: "Our HR team is reviewing your application.",
+    nextStep: "We will contact you if your profile moves to the next step.",
   },
   shortlisted: {
+    label: "Shortlisted",
     subject: "Great news — you are shortlisted — Indexia Finance",
-    line: "Congratulations! Your profile is shortlisted. Our team will contact you soon for the next step.",
+    line: "Congratulations! Your profile is shortlisted.",
+    nextStep: "Our team will contact you soon for the next step.",
   },
   interview: {
+    label: "Interview",
     subject: "Interview invitation — Indexia Finance",
-    line: "You are selected for an interview. Our team will contact you soon with the date and time.",
+    line: "You are selected for an interview.",
+    nextStep: "Our team will contact you soon with the date and time.",
   },
   rejected: {
+    label: "Rejected",
     subject: "Update on your application — Indexia Finance",
-    line: "Thank you for your interest. We will not move forward with your application for now. We will keep your profile for future openings.",
+    line: "Thank you for your interest. We will not move forward with your application for now.",
+    nextStep: "We will keep your profile for future openings.",
   },
   hired: {
+    label: "Hired",
     subject: "Congratulations — you are selected — Indexia Finance",
-    line: "Congratulations! You are selected for this role. Our team will contact you soon with the joining details.",
+    line: "Congratulations! You are selected for this role.",
+    nextStep: "Our team will contact you soon with the joining details.",
   },
+};
+
+const escapeHtml = (value) =>
+  String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[char]));
+
+const buildStatusEmail = (application, mail) => {
+  const name = application.fullName || "Candidate";
+  const jobTitle = application.jobTitleSnapshot || "Open Application";
+  const referenceId = String(application._id ?? application.id ?? "");
+  const statusLabel = mail.label;
+
+  const text = [
+    `Hi ${name},`,
+    "",
+    `Your application for "${jobTitle}" is now: ${statusLabel}.`,
+    mail.line,
+    mail.nextStep,
+    "",
+    referenceId ? `Application ID: ${referenceId}` : "",
+    "Regards,",
+    "Indexia Finance Careers Team",
+  ]
+    .filter((line, index, lines) => line !== "" || lines[index - 1] !== "")
+    .join("\n");
+
+  const html = `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f8fafc;padding:24px;">
+      <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="padding:18px 24px;background:linear-gradient(135deg,#066a9c,#26ae90);color:#ffffff;">
+          <p style="margin:0;font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:.85;">Indexia Finance Careers</p>
+          <h2 style="margin:6px 0 0;font-size:20px;">Application update</h2>
+        </div>
+        <div style="padding:24px;color:#334155;font-size:14px;line-height:1.6;">
+          <p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
+          <p style="margin:0 0 12px;">Your application for <strong>${escapeHtml(jobTitle)}</strong> is now:</p>
+          <p style="margin:0 0 16px;">
+            <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#e0f2fe;color:#075985;font-weight:700;">${escapeHtml(statusLabel)}</span>
+          </p>
+          <p style="margin:0 0 8px;">${escapeHtml(mail.line)}</p>
+          <p style="margin:0 0 16px;">${escapeHtml(mail.nextStep)}</p>
+          ${referenceId ? `<p style="margin:0 0 16px;font-size:12px;color:#64748b;">Application ID: ${escapeHtml(referenceId)}</p>` : ""}
+          <p style="margin:0;">Regards,<br/>Indexia Finance Careers Team</p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  return { text, html };
 };
 
 const notifyStatusChange = (application) => {
   const mail = STATUS_EMAILS[application.status];
   if (!mail || !application.email) return;
 
+  const content = buildStatusEmail(application, mail);
+
   /* Email failure never invalidates the status update. */
   Promise.resolve()
-    .then(() =>
-      sendEmail({
+    .then(async () => {
+      const sent = await sendEmail({
         to: application.email,
         subject: mail.subject,
-        text: [
-          `Hi ${application.fullName},`,
-          "",
-          `Your application for "${application.jobTitleSnapshot}" is now: ${application.status}.`,
-          mail.line,
-          "",
-          "Regards,",
-          "Indexia Finance Careers Team",
-        ].join("\n"),
-      })
-    )
+        text: content.text,
+        html: content.html,
+      });
+      if (!sent) {
+        logger.warn(`Career status email not sent for application ${application._id}`);
+      }
+    })
     .catch((error) => logger.warn(`Career status email failed: ${error.message}`));
 };
 
@@ -409,6 +471,23 @@ const listApplications = async (query = {}) => {
   };
 };
 
+const getApplicationsSummary = async () => {
+  const rows = await CareerApplication.aggregate([
+    { $group: { _id: "$status", count: { $sum: 1 } } },
+  ]);
+
+  const byStatus = Object.fromEntries(APPLICATION_STATUSES.map((status) => [status, 0]));
+  let total = 0;
+
+  for (const row of rows) {
+    const count = Number(row.count) || 0;
+    total += count;
+    if (APPLICATION_STATUSES.includes(row._id)) byStatus[row._id] = count;
+  }
+
+  return { total, byStatus };
+};
+
 const getApplication = async (id) => {
   if (!isValidObjectId(id)) throw badRequest("Invalid application id");
 
@@ -511,6 +590,7 @@ const getApplicationResume = async (id) => {
 module.exports = {
   createApplication,
   listApplications,
+  getApplicationsSummary,
   getApplication,
   updateApplicationStatus,
   addApplicationNote,

@@ -744,6 +744,41 @@ describe("admin application management", () => {
     expect(updated.statusHistory[0].oldStatus).toBe("new");
   });
 
+  it("sends a readable HTML status email to the candidate after a status update", async () => {
+    sendEmail.mockClear();
+    const doc = { ...applicationDoc(), statusHistory: [], save: jest.fn().mockResolvedValue(true) };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+
+    await applicationService.updateApplicationStatus(APPLICATION_ID, "shortlisted", {
+      id: ADMIN_ID,
+      name: "Super Admin",
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const mail = sendEmail.mock.calls[0][0];
+    expect(mail.to).toBe("rahul@example.com");
+    expect(mail.subject).toContain("shortlisted");
+    expect(mail.text).toContain("is now: Shortlisted.");
+    expect(mail.text).toContain("Application ID:");
+    expect(mail.html).toContain("Shortlisted");
+    expect(mail.text).not.toContain("now: shortlisted");
+  });
+
+  it("returns application counts per status for the dashboard summary", async () => {
+    jest.spyOn(CareerApplication, "aggregate").mockResolvedValue([
+      { _id: "new", count: 2 },
+      { _id: "shortlisted", count: 1 },
+      { _id: "unknown", count: 4 },
+    ]);
+
+    const summary = await applicationService.getApplicationsSummary();
+    expect(summary.total).toBe(7);
+    expect(summary.byStatus.new).toBe(2);
+    expect(summary.byStatus.shortlisted).toBe(1);
+    expect(summary.byStatus.hired).toBe(0);
+  });
+
   it("rejects invalid status transitions and same-status updates", async () => {
     const doc = { ...applicationDoc(), statusHistory: [], save: jest.fn().mockResolvedValue(true) };
     jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
@@ -916,6 +951,21 @@ describe("careers HTTP routes", () => {
       headers: { Authorization: `Bearer ${token}` },
     });
     expect(patch.status).toBe(403);
+  });
+
+  it("admin summary route returns status counts for users with careers.manage", async () => {
+    const token = adminWithRole("SubAdmin", ["careers.manage"]);
+    jest.spyOn(CareerApplication, "aggregate").mockResolvedValue([
+      { _id: "new", count: 2 },
+      { _id: "reviewing", count: 1 },
+    ]);
+
+    const response = await request("/api/admin/careers/applications/summary", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.data.total).toBe(3);
+    expect(response.body.data.byStatus.new).toBe(2);
   });
 
   it("sub admin with careers.manage can create a job", async () => {

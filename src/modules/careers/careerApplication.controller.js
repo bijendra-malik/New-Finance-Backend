@@ -44,6 +44,20 @@ exports.listApplications = async (req, res, next) => {
   }
 };
 
+/* Admin summary — GET /api/admin/careers/applications/summary */
+exports.getApplicationsSummary = async (req, res, next) => {
+  try {
+    const summary = await careerApplicationService.getApplicationsSummary();
+    res.json({
+      success: true,
+      message: "Application summary fetched successfully",
+      data: summary,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /* Admin detail — GET /api/admin/careers/applications/:id */
 exports.getApplication = async (req, res, next) => {
   try {

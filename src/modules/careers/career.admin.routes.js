@@ -47,6 +47,7 @@ router.patch("/jobs/:id/status", updateJobStatusValidator, careerJobController.u
 
 /* ---------------------------- Applications --------------------------- */
 router.get("/applications", careerApplicationController.listApplications);
+router.get("/applications/summary", careerApplicationController.getApplicationsSummary);
 router.get("/applications/:id", careerApplicationController.getApplication);
 router.patch(
   "/applications/:id/status",
