@@ -959,27 +959,94 @@ describe("admin application management", () => {
       name: "Super Admin",
     });
 
+    const historyId = doc.statusHistory[0].historyId;
+    expect(historyId).toBeTruthy();
     expect(doc.lastEmail).toMatchObject({
       type: "status_update",
       status: "sending",
       to: "rahul@example.com",
+      ref: historyId,
     });
     expect(updated.lastEmail).toMatchObject({ status: "sending", type: "status_update" });
 
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(updateSpy).toHaveBeenCalledWith(
-      { _id: APPLICATION_ID },
+      { _id: APPLICATION_ID, "lastEmail.ref": historyId },
       {
         $set: {
-          lastEmail: expect.objectContaining({
-            type: "status_update",
-            status: "sent",
-            to: "rahul@example.com",
-          }),
+          "lastEmail.status": "sent",
+          "lastEmail.to": "rahul@example.com",
+          "lastEmail.at": expect.any(Date),
         },
       }
     );
+  });
+
+  it("tags each status email with its own history entry so an old result cannot win", async () => {
+    const doc = {
+      ...applicationDoc({ status: "reviewing" }),
+      statusHistory: [
+        {
+          historyId: "old-entry",
+          oldStatus: "new",
+          newStatus: "reviewing",
+          changedByName: "Super Admin",
+          changedAt: new Date("2026-12-16T10:00:00.000Z"),
+        },
+      ],
+      lastEmail: {
+        type: "status_update",
+        status: "sent",
+        to: "rahul@example.com",
+        at: new Date("2026-12-16T10:00:01.000Z"),
+        ref: "old-entry",
+      },
+      save: jest.fn().mockResolvedValue(true),
+    };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+
+    const updated = await applicationService.updateApplicationStatus(APPLICATION_ID, "shortlisted", {
+      id: ADMIN_ID,
+      name: "Super Admin",
+    });
+
+    const newHistoryId = doc.statusHistory[1].historyId;
+    expect(newHistoryId).toBeTruthy();
+    expect(newHistoryId).not.toBe("old-entry");
+    expect(doc.lastEmail).toMatchObject({ status: "sending", ref: newHistoryId });
+    expect(updated.lastEmail).toMatchObject({ status: "sending" });
+  });
+
+  it("hides a stale lastEmail that does not match the latest status entry", async () => {
+    const doc = applicationDoc({
+      status: "reviewing",
+      statusHistory: [
+        {
+          historyId: "latest-entry",
+          oldStatus: "new",
+          newStatus: "reviewing",
+          changedByName: "Super Admin",
+          changedAt: new Date("2026-12-16T10:00:00.000Z"),
+        },
+      ],
+      lastEmail: {
+        type: "status_update",
+        status: "failed",
+        to: "rahul@example.com",
+        at: new Date("2026-12-16T10:00:01.000Z"),
+        ref: "stale-entry",
+      },
+    });
+    jest
+      .spyOn(CareerApplication, "findById")
+      .mockReturnValue({ lean: jest.fn().mockResolvedValue(doc) });
+    jest
+      .spyOn(CareerJob, "find")
+      .mockReturnValue({ select: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) });
+
+    const view = await applicationService.getApplication(APPLICATION_ID);
+    expect(view.lastEmail).toBeNull();
   });
 
   it("marks the last email as failed when the status mail fails", async () => {
@@ -998,11 +1065,14 @@ describe("admin application management", () => {
     });
     await new Promise((resolve) => setImmediate(resolve));
 
+    const historyId = doc.statusHistory[0].historyId;
     expect(updateSpy).toHaveBeenCalledWith(
-      { _id: APPLICATION_ID },
+      { _id: APPLICATION_ID, "lastEmail.ref": historyId },
       {
         $set: {
-          lastEmail: expect.objectContaining({ type: "status_update", status: "failed" }),
+          "lastEmail.status": "failed",
+          "lastEmail.to": "rahul@example.com",
+          "lastEmail.at": expect.any(Date),
         },
       }
     );
@@ -1030,14 +1100,12 @@ describe("admin application management", () => {
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(updateSpy).toHaveBeenCalledWith(
-      { _id: APPLICATION_ID },
+      { _id: APPLICATION_ID, "lastEmail.ref": "application_received" },
       {
         $set: {
-          lastEmail: expect.objectContaining({
-            type: "application_received",
-            status: "failed",
-            to: "rahul@example.com",
-          }),
+          "lastEmail.status": "failed",
+          "lastEmail.to": "rahul@example.com",
+          "lastEmail.at": expect.any(Date),
         },
       }
     );

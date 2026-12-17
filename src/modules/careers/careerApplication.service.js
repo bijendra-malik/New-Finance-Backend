@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const fs = require("fs");
 const { CareerJob } = require("./careerJob.model");
 const {
@@ -111,14 +112,42 @@ const formatInterviewTime = (value) => {
   return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`;
 };
 
-/* Saves the last candidate email result without touching other fields. */
-const saveLastEmail = async (applicationId, lastEmail) => {
+/*
+Saves the last candidate email result, but only if `ref` still matches the
+current lastEmail. A slow old mail can then never overwrite a newer status
+update's result.
+*/
+const saveLastEmail = async (applicationId, ref, result) => {
   if (!applicationId) return;
   try {
-    await CareerApplication.updateOne({ _id: applicationId }, { $set: { lastEmail } });
+    await CareerApplication.updateOne(
+      { _id: applicationId, "lastEmail.ref": ref },
+      {
+        $set: {
+          "lastEmail.status": result.status,
+          "lastEmail.to": result.to,
+          "lastEmail.at": result.at,
+        },
+      }
+    );
   } catch (error) {
     logger.warn(`Could not save email status: ${error.message}`);
   }
+};
+
+/* Card/popup only shows email state that belongs to the latest status entry. */
+const lastEmailMatchesLatest = (app) => {
+  const last = app.lastEmail;
+  if (!last?.status) return false;
+
+  const history = app.statusHistory || [];
+  if (last.type === "application_received") {
+    return history.length === 0;
+  }
+
+  const latest = history[history.length - 1];
+  if (!latest) return false;
+  return (latest.historyId || "") === (last.ref || "");
 };
 
 /** Validates and whitelists public form fields (mass-assignment guard). */
@@ -243,7 +272,7 @@ const toAdminApplicationView = (doc, { detail = true, jobInfo = null } = {}) => 
     status: app.status ?? "new",
     createdAt: app.createdAt ?? null,
     updatedAt: app.updatedAt ?? null,
-    lastEmail: app.lastEmail?.status
+    lastEmail: lastEmailMatchesLatest(app)
       ? {
           type: app.lastEmail.type ?? "",
           status: app.lastEmail.status,
@@ -341,6 +370,7 @@ const notifyApplicant = (application) => {
   const mail = buildApplicationReceivedEmail(application);
   const applicationId = application._id ?? application.id;
   const to = application.email;
+  const emailRef = application.lastEmail?.ref || "application_received";
 
   /* Email failure never invalidates the saved application. */
   Promise.resolve()
@@ -354,8 +384,7 @@ const notifyApplicant = (application) => {
       if (!sent) {
         logger.warn(`Career application confirmation email not sent for application ${application._id}`);
       }
-      await saveLastEmail(applicationId, {
-        type: "application_received",
+      await saveLastEmail(applicationId, emailRef, {
         status: sent ? "sent" : "failed",
         to,
         at: new Date(),
@@ -363,8 +392,7 @@ const notifyApplicant = (application) => {
     })
     .catch(async (error) => {
       logger.warn(`Career application email failed: ${error.message}`);
-      await saveLastEmail(applicationId, {
-        type: "application_received",
+      await saveLastEmail(applicationId, emailRef, {
         status: "failed",
         to,
         at: new Date(),
@@ -465,6 +493,7 @@ const notifyStatusChange = (application, interview = {}) => {
   const content = buildStatusEmail(application, mail, interview);
   const applicationId = application._id ?? application.id;
   const to = application.email;
+  const emailRef = application.lastEmail?.ref || "";
 
   /* Email failure never invalidates the status update. */
   Promise.resolve()
@@ -478,8 +507,7 @@ const notifyStatusChange = (application, interview = {}) => {
       if (!sent) {
         logger.warn(`Career status email not sent for application ${application._id}`);
       }
-      await saveLastEmail(applicationId, {
-        type: "status_update",
+      await saveLastEmail(applicationId, emailRef, {
         status: sent ? "sent" : "failed",
         to,
         at: new Date(),
@@ -487,8 +515,7 @@ const notifyStatusChange = (application, interview = {}) => {
     })
     .catch(async (error) => {
       logger.warn(`Career status email failed: ${error.message}`);
-      await saveLastEmail(applicationId, {
-        type: "status_update",
+      await saveLastEmail(applicationId, emailRef, {
         status: "failed",
         to,
         at: new Date(),
@@ -531,6 +558,7 @@ const createApplication = async (body = {}, file = null, meta = {}) => {
         status: "sending",
         to: payload.email,
         at: new Date(),
+        ref: "application_received",
       },
       ...(meta?.ip ? { ip: String(meta.ip).slice(0, 45) } : {}),
     });
@@ -683,8 +711,10 @@ const updateApplicationStatus = async (id, status, admin = null, interview = {})
   }
 
   const oldStatus = application.status;
+  const historyId = crypto.randomUUID();
   application.status = nextStatus;
   application.statusHistory.push({
+    historyId,
     oldStatus,
     newStatus: nextStatus,
     changedBy: admin?.id || null,
@@ -698,6 +728,7 @@ const updateApplicationStatus = async (id, status, admin = null, interview = {})
       status: "sending",
       to: application.email,
       at: new Date(),
+      ref: historyId,
     };
   }
 

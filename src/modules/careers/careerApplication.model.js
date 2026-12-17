@@ -91,6 +91,13 @@ const internalNoteSchema = new mongoose.Schema(
 
 const statusHistorySchema = new mongoose.Schema(
   {
+    /* Unique id — is history entry ki email ka result isi se match hota hai. */
+    historyId: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 64,
+    },
     oldStatus: {
       type: String,
       enum: APPLICATION_STATUSES,
@@ -154,6 +161,13 @@ const lastEmailSchema = new mongoose.Schema(
     at: {
       type: Date,
       default: Date.now,
+    },
+    /* Status history entry ka historyId, ya "application_received" apply mail ke liye. */
+    ref: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 64,
     },
   },
   { _id: false }
