@@ -529,6 +529,75 @@ describe("CareerApplication service", () => {
     expect(sendEmail).toHaveBeenCalled();
   });
 
+  it("sends an HTML application confirmation with the job title and application ID", async () => {
+    jest.spyOn(CareerJob, "findById").mockReturnValue({ lean: jest.fn().mockResolvedValue(jobDoc()) });
+    jest.spyOn(CareerApplication, "exists").mockResolvedValue(null);
+    jest.spyOn(CareerApplication, "create").mockImplementation(async (payload) => ({
+      ...payload,
+      _id: APPLICATION_ID,
+    }));
+
+    await applicationService.createApplication(
+      {
+        jobId: JOB_ID,
+        fullName: "Rahul Sharma",
+        email: "rahul@example.com",
+        phone: "9876543210",
+        gender: "male",
+        experience: "2 years",
+      },
+      pdfFile()
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const mail = sendEmail.mock.calls[0][0];
+    expect(mail.to).toBe("rahul@example.com");
+    expect(mail.subject).toBe("Application received — Loan Officer — Indexia Finance");
+    expect(mail.text).toContain("Hi Rahul Sharma,");
+    expect(mail.text).toContain('We received your application for "Loan Officer".');
+    expect(mail.text).toContain("Our HR team will review it. We will email you when the status changes.");
+    expect(mail.text).toContain(`Application ID: ${APPLICATION_ID}`);
+    expect(mail.html).toContain("Hi Rahul Sharma,");
+    expect(mail.html).toContain("<strong>Loan Officer</strong>");
+    expect(mail.html).toContain("Our HR team will review it. We will email you when the status changes.");
+    expect(mail.html).toContain(`Application ID: <strong>${APPLICATION_ID}</strong>`);
+    expect(mail.html).toContain("Indexia Finance Careers");
+    expect(mail.html).toContain("linear-gradient(135deg,#066a9c,#26ae90)");
+    expect(mail.html).toContain("background:#ffffff");
+    expect(mail.html).toContain("This is an automatic email from Indexia Finance Careers.");
+    // Simple confirmation only: no candidate/job details table.
+    expect(mail.html).not.toContain("9876543210");
+    expect(mail.html).not.toContain("2 years");
+    expect(mail.html).not.toContain("resume.pdf");
+    expect(mail.text).not.toContain("9876543210");
+  });
+
+  it("sends the confirmation email for an open application without a job", async () => {
+    jest.spyOn(CareerApplication, "exists").mockResolvedValue(null);
+    jest.spyOn(CareerApplication, "create").mockImplementation(async (payload) => ({
+      ...payload,
+      _id: APPLICATION_ID,
+    }));
+
+    await applicationService.createApplication(
+      { fullName: "Open Candidate", email: "open@example.com", phone: "9876543211" },
+      pdfFile()
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const mail = sendEmail.mock.calls[0][0];
+    expect(mail.to).toBe("open@example.com");
+    expect(mail.subject).toBe("Application received — Open Application — Indexia Finance");
+    expect(mail.text).toContain("Hi Open Candidate,");
+    expect(mail.text).toContain('We received your application for "Open Application".');
+    expect(mail.text).toContain(`Application ID: ${APPLICATION_ID}`);
+    expect(mail.html).toContain("<strong>Open Application</strong>");
+    expect(mail.html).toContain(`Application ID: <strong>${APPLICATION_ID}</strong>`);
+    expect(mail.html).toContain("This is an automatic email from Indexia Finance Careers.");
+  });
+
   it("keeps the saved application valid when the email notification fails", async () => {
     jest.spyOn(CareerJob, "findById").mockReturnValue({ lean: jest.fn().mockResolvedValue(jobDoc()) });
     jest.spyOn(CareerApplication, "exists").mockResolvedValue(null);
@@ -758,10 +827,20 @@ describe("admin application management", () => {
     expect(sendEmail).toHaveBeenCalledTimes(1);
     const mail = sendEmail.mock.calls[0][0];
     expect(mail.to).toBe("rahul@example.com");
-    expect(mail.subject).toContain("shortlisted");
-    expect(mail.text).toContain("is now: Shortlisted.");
-    expect(mail.text).toContain("Application ID:");
-    expect(mail.html).toContain("Shortlisted");
+    expect(mail.subject).toBe("Great news — you are shortlisted — Indexia Finance");
+    expect(mail.text).toContain("Hi Rahul Sharma,");
+    expect(mail.text).toContain('Your application for "Loan Officer" is now: Shortlisted.');
+    expect(mail.text).toContain("Congratulations! Your profile is shortlisted.");
+    expect(mail.text).toContain("Our team will contact you soon for the next step.");
+    expect(mail.text).toContain(`Application ID: ${APPLICATION_ID}`);
+    expect(mail.html).toContain("Shortlisted</span>");
+    expect(mail.html).toContain("Congratulations! Your profile is shortlisted.");
+    expect(mail.html).toContain("Our team will contact you soon for the next step.");
+    expect(mail.html).toContain(`Application ID: <strong>${APPLICATION_ID}</strong>`);
+    expect(mail.html).toContain("Indexia Finance Careers");
+    expect(mail.html).toContain("linear-gradient(135deg,#066a9c,#26ae90)");
+    expect(mail.html).toContain("background:#ffffff");
+    expect(mail.html).toContain("This is an automatic email from Indexia Finance Careers.");
     expect(mail.text).not.toContain("now: shortlisted");
   });
 

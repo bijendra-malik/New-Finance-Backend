@@ -202,38 +202,84 @@ const toAdminApplicationView = (doc, { detail = true, jobInfo = null } = {}) => 
   return view;
 };
 
-const notifyApplicant = (application) => {
-  const details = [
-    `Name: ${application.fullName}`,
-    `Email: ${application.email}`,
-    `Phone: ${application.phone}`,
-    `Experience: ${application.experience || "-"}`,
-    `Gender: ${application.gender || "-"}`,
-    `About: ${application.about || "-"}`,
-    `Resume: ${application.resume?.originalName || "Uploaded"}`,
+const escapeHtml = (value) =>
+  String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[char]));
+
+/* Shared HTML shell for all career emails. */
+const careerEmailHtml = ({ heading, contentHtml }) => `
+  <div style="font-family:Arial,Helvetica,sans-serif;background:#f8fafc;padding:24px;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <div style="padding:18px 24px;background:linear-gradient(135deg,#066a9c,#26ae90);color:#ffffff;">
+        <p style="margin:0;font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:.85;">Indexia Finance Careers</p>
+        <h2 style="margin:6px 0 0;font-size:20px;">${escapeHtml(heading)}</h2>
+      </div>
+      <div style="padding:24px;color:#334155;font-size:14px;line-height:1.6;">
+        ${contentHtml}
+      </div>
+    </div>
+    <p style="max-width:560px;margin:12px auto 0;text-align:center;color:#94a3b8;font-size:12px;">This is an automatic email from Indexia Finance Careers.</p>
+  </div>
+`;
+
+const applicationIdHtml = (referenceId) =>
+  referenceId
+    ? `<p style="margin:0 0 16px;padding:12px 16px;background:#f1f5f9;border-radius:8px;font-size:13px;color:#0f172a;">Application ID: <strong>${escapeHtml(referenceId)}</strong></p>`
+    : "";
+
+const buildApplicationReceivedEmail = (application) => {
+  const name = application.fullName || "Candidate";
+  const jobTitle = application.jobTitleSnapshot || "Open Application";
+  const referenceId = String(application._id ?? application.id ?? "");
+
+  const lines = [
+    `Hi ${name},`,
+    "",
+    `Thank you for applying. We received your application for "${jobTitle}".`,
+    "Our HR team will review it. We will email you when the status changes.",
   ];
+  if (referenceId) lines.push("", `Application ID: ${referenceId}`);
+  lines.push("", "Regards,", "Indexia Finance Careers Team");
+
+  const html = careerEmailHtml({
+    heading: "Application received",
+    contentHtml: `
+      <p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
+      <p style="margin:0 0 12px;">Thank you for applying. We received your application for <strong>${escapeHtml(jobTitle)}</strong>.</p>
+      <p style="margin:0 0 16px;">Our HR team will review it. We will email you when the status changes.</p>
+      ${applicationIdHtml(referenceId)}
+      <p style="margin:0;">Regards,<br/>Indexia Finance Careers Team</p>
+    `,
+  });
+
+  return {
+    subject: `Application received — ${jobTitle} — Indexia Finance`,
+    text: lines.join("\n"),
+    html,
+  };
+};
+
+const notifyApplicant = (application) => {
+  const mail = buildApplicationReceivedEmail(application);
 
   /* Email failure never invalidates the saved application. */
   Promise.resolve()
-    .then(() =>
-      sendEmail({
+    .then(async () => {
+      const sent = await sendEmail({
         to: application.email,
-        subject: "Application received — Indexia Finance",
-        text: [
-          `Hi ${application.fullName},`,
-          "",
-          `We received your application for "${application.jobTitleSnapshot}". Our team will review it shortly.`,
-          "",
-          "Application details:",
-          ...details,
-          "",
-          "Your resume is stored privately and is visible only to our HR team.",
-          "",
-          "Regards,",
-          "Indexia Finance Careers Team",
-        ].join("\n"),
-      })
-    )
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html,
+      });
+      if (!sent) {
+        logger.warn(`Career application confirmation email not sent for application ${application._id}`);
+      }
+    })
     .catch((error) => logger.warn(`Career application email failed: ${error.message}`));
 };
 
@@ -271,58 +317,38 @@ const STATUS_EMAILS = {
   },
 };
 
-const escapeHtml = (value) =>
-  String(value ?? "").replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  }[char]));
-
 const buildStatusEmail = (application, mail) => {
   const name = application.fullName || "Candidate";
   const jobTitle = application.jobTitleSnapshot || "Open Application";
   const referenceId = String(application._id ?? application.id ?? "");
   const statusLabel = mail.label;
 
-  const text = [
+  const lines = [
     `Hi ${name},`,
     "",
     `Your application for "${jobTitle}" is now: ${statusLabel}.`,
     mail.line,
     mail.nextStep,
-    "",
-    referenceId ? `Application ID: ${referenceId}` : "",
-    "Regards,",
-    "Indexia Finance Careers Team",
-  ]
-    .filter((line, index, lines) => line !== "" || lines[index - 1] !== "")
-    .join("\n");
+  ];
+  if (referenceId) lines.push("", `Application ID: ${referenceId}`);
+  lines.push("", "Regards,", "Indexia Finance Careers Team");
 
-  const html = `
-    <div style="font-family:Arial,Helvetica,sans-serif;background:#f8fafc;padding:24px;">
-      <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
-        <div style="padding:18px 24px;background:linear-gradient(135deg,#066a9c,#26ae90);color:#ffffff;">
-          <p style="margin:0;font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:.85;">Indexia Finance Careers</p>
-          <h2 style="margin:6px 0 0;font-size:20px;">Application update</h2>
-        </div>
-        <div style="padding:24px;color:#334155;font-size:14px;line-height:1.6;">
-          <p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
-          <p style="margin:0 0 12px;">Your application for <strong>${escapeHtml(jobTitle)}</strong> is now:</p>
-          <p style="margin:0 0 16px;">
-            <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#e0f2fe;color:#075985;font-weight:700;">${escapeHtml(statusLabel)}</span>
-          </p>
-          <p style="margin:0 0 8px;">${escapeHtml(mail.line)}</p>
-          <p style="margin:0 0 16px;">${escapeHtml(mail.nextStep)}</p>
-          ${referenceId ? `<p style="margin:0 0 16px;font-size:12px;color:#64748b;">Application ID: ${escapeHtml(referenceId)}</p>` : ""}
-          <p style="margin:0;">Regards,<br/>Indexia Finance Careers Team</p>
-        </div>
-      </div>
-    </div>
-  `;
+  const html = careerEmailHtml({
+    heading: "Application update",
+    contentHtml: `
+      <p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
+      <p style="margin:0 0 12px;">Your application for <strong>${escapeHtml(jobTitle)}</strong> is now:</p>
+      <p style="margin:0 0 16px;">
+        <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#e0f2fe;color:#075985;font-weight:700;">${escapeHtml(statusLabel)}</span>
+      </p>
+      <p style="margin:0 0 8px;">${escapeHtml(mail.line)}</p>
+      <p style="margin:0 0 16px;">${escapeHtml(mail.nextStep)}</p>
+      ${applicationIdHtml(referenceId)}
+      <p style="margin:0;">Regards,<br/>Indexia Finance Careers Team</p>
+    `,
+  });
 
-  return { text, html };
+  return { text: lines.join("\n"), html };
 };
 
 const notifyStatusChange = (application) => {
