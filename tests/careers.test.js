@@ -897,7 +897,7 @@ describe("admin application management", () => {
     expect(mail.html).toContain("Interview time: <strong>2:30 PM</strong>");
   });
 
-  it("keeps the generic interview email when no date or time is given", async () => {
+  it("requires both interview date and time for interview status", async () => {
     sendEmail.mockClear();
     const doc = {
       ...applicationDoc({ status: "reviewing" }),
@@ -906,16 +906,25 @@ describe("admin application management", () => {
     };
     jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
 
-    await applicationService.updateApplicationStatus(APPLICATION_ID, "interview", {
-      id: ADMIN_ID,
-      name: "Super Admin",
-    });
-    await new Promise((resolve) => setImmediate(resolve));
+    await expect(
+      applicationService.updateApplicationStatus(APPLICATION_ID, "interview", {
+        id: ADMIN_ID,
+        name: "Super Admin",
+      })
+    ).rejects.toThrow(/Interview date and time are required/);
+    await expect(
+      applicationService.updateApplicationStatus(APPLICATION_ID, "interview", { id: ADMIN_ID }, {
+        interviewDate: "2026-12-20",
+      })
+    ).rejects.toThrow(/Interview date and time are required/);
+    await expect(
+      applicationService.updateApplicationStatus(APPLICATION_ID, "interview", { id: ADMIN_ID }, {
+        interviewTime: "14:30",
+      })
+    ).rejects.toThrow(/Interview date and time are required/);
 
-    const mail = sendEmail.mock.calls[0][0];
-    expect(mail.text).toContain("Our team will contact you soon with the date and time.");
-    expect(mail.text).not.toContain("Interview date:");
-    expect(mail.html).not.toContain("Interview date:");
+    expect(doc.save).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it("rejects invalid interview date or time values", async () => {
@@ -1334,7 +1343,7 @@ describe("careers validators", () => {
     expect(badNote.passed).toBe(false);
   });
 
-  it("accepts optional interview date/time and rejects bad formats", async () => {
+  it("requires interview date/time for interview status and rejects bad formats", async () => {
     const ok = await runChain(updateApplicationStatusValidator, {
       status: "interview",
       interviewDate: "2026-12-20",
@@ -1345,14 +1354,31 @@ describe("careers validators", () => {
     const noInterview = await runChain(updateApplicationStatusValidator, { status: "shortlisted" });
     expect(noInterview.passed).toBe(true);
 
+    const missingBoth = await runChain(updateApplicationStatusValidator, { status: "interview" });
+    expect(missingBoth.passed).toBe(false);
+    expect(missingBoth.body.errors.map((item) => item.msg)).toEqual(
+      expect.arrayContaining([
+        "Interview date is required for interview status",
+        "Interview time is required for interview status",
+      ])
+    );
+
+    const missingTime = await runChain(updateApplicationStatusValidator, {
+      status: "interview",
+      interviewDate: "2026-12-20",
+    });
+    expect(missingTime.passed).toBe(false);
+
     const badDate = await runChain(updateApplicationStatusValidator, {
       status: "interview",
       interviewDate: "20-12-2026",
+      interviewTime: "14:30",
     });
     expect(badDate.passed).toBe(false);
 
     const badTime = await runChain(updateApplicationStatusValidator, {
       status: "interview",
+      interviewDate: "2026-12-20",
       interviewTime: "25:00",
     });
     expect(badTime.passed).toBe(false);

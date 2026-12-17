@@ -731,6 +731,10 @@ const updateApplicationStatus = async (id, status, admin = null, interview = {})
     );
   }
 
+  if (nextStatus === "interview" && (!interviewDate || !interviewTime)) {
+    throw badRequest("Interview date and time are required for interview status");
+  }
+
   const oldStatus = application.status;
   const historyId = crypto.randomUUID();
   application.status = nextStatus;

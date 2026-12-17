@@ -162,6 +162,20 @@ const createApplicationValidator = [
 
 const updateApplicationStatusValidator = [
   enumField("status", "Status", APPLICATION_STATUSES, { required: true }),
+  body("interviewDate").custom((value, { req }) => {
+    if (req.body?.status !== "interview") return true;
+    if (!value || !String(value).trim()) {
+      throw new Error("Interview date is required for interview status");
+    }
+    return true;
+  }),
+  body("interviewTime").custom((value, { req }) => {
+    if (req.body?.status !== "interview") return true;
+    if (!value || !String(value).trim()) {
+      throw new Error("Interview time is required for interview status");
+    }
+    return true;
+  }),
   body("interviewDate")
     .optional({ values: "falsy" })
     .isString()
