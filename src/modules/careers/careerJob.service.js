@@ -179,10 +179,21 @@ const salaryLabelOf = (job) => {
   return "";
 };
 
+/** Full public apply page URL, e.g. https://<website>/careers/apply?role=...&dept=... */
+const applyUrlOf = (job) => {
+  const configuredWebsiteUrl = process.env.FRONTEND_URL?.trim();
+  if (!job.title || !configuredWebsiteUrl) return "";
+  const base = configuredWebsiteUrl.replace(/\/+$/, "");
+  const role = encodeURIComponent(job.title);
+  const dept = encodeURIComponent(job.department ?? "");
+  return `${base}/careers/apply?role=${role}&dept=${dept}`;
+};
+
 const jobBaseView = (job) => ({
   id: String(job._id ?? job.id ?? ""),
   title: job.title ?? "",
   slug: job.slug ?? "",
+  applyUrl: applyUrlOf(job),
   department: job.department ?? "",
   location: job.location ?? "",
   employmentType: job.employmentType ?? "Full-time",

@@ -423,6 +423,23 @@ describe("public job service", () => {
     expect(view.isAcceptingApplications).toBe(true);
   });
 
+  it("uses configured website URL for apply links and omits the link without configuration", () => {
+    const previousWebsiteUrl = process.env.FRONTEND_URL;
+    process.env.FRONTEND_URL = "https://careers.example.com/";
+
+    try {
+      expect(jobService.toPublicJobView(jobDoc()).applyUrl).toBe(
+        "https://careers.example.com/careers/apply?role=Loan%20Officer&dept=Operations"
+      );
+
+      delete process.env.FRONTEND_URL;
+      expect(jobService.toPublicJobView(jobDoc()).applyUrl).toBe("");
+    } finally {
+      if (previousWebsiteUrl === undefined) delete process.env.FRONTEND_URL;
+      else process.env.FRONTEND_URL = previousWebsiteUrl;
+    }
+  });
+
   it("returns only published job details by slug; draft/closed/archived return 404", async () => {
     const findOneChain = (value) => ({ lean: jest.fn().mockResolvedValue(value) });
     const findOneSpy = jest.spyOn(CareerJob, "findOne").mockReturnValue(findOneChain(jobDoc()));

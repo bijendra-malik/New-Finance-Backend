@@ -203,16 +203,86 @@ const toAdminApplicationView = (doc, { detail = true, jobInfo = null } = {}) => 
 };
 
 const notifyApplicant = (application) => {
+  const details = [
+    `Name: ${application.fullName}`,
+    `Email: ${application.email}`,
+    `Phone: ${application.phone}`,
+    `Experience: ${application.experience || "-"}`,
+    `Gender: ${application.gender || "-"}`,
+    `About: ${application.about || "-"}`,
+    `Resume: ${application.resume?.originalName || "Uploaded"}`,
+  ];
+
   /* Email failure never invalidates the saved application. */
   Promise.resolve()
     .then(() =>
       sendEmail({
         to: application.email,
         subject: "Application received — Indexia Finance",
-        text: `Hi ${application.fullName},\n\nWe received your application for "${application.jobTitleSnapshot}". Our team will review it shortly.\n\nRegards,\nIndexia Finance Careers Team`,
+        text: [
+          `Hi ${application.fullName},`,
+          "",
+          `We received your application for "${application.jobTitleSnapshot}". Our team will review it shortly.`,
+          "",
+          "Application details:",
+          ...details,
+          "",
+          "Your resume is stored privately and is visible only to our HR team.",
+          "",
+          "Regards,",
+          "Indexia Finance Careers Team",
+        ].join("\n"),
       })
     )
     .catch((error) => logger.warn(`Career application email failed: ${error.message}`));
+};
+
+/* Status change email text for the candidate. */
+const STATUS_EMAILS = {
+  reviewing: {
+    subject: "Application under review — Indexia Finance",
+    line: "Our HR team is reviewing your application.",
+  },
+  shortlisted: {
+    subject: "Great news — you are shortlisted — Indexia Finance",
+    line: "Congratulations! Your profile is shortlisted. Our team will contact you soon for the next step.",
+  },
+  interview: {
+    subject: "Interview invitation — Indexia Finance",
+    line: "You are selected for an interview. Our team will contact you soon with the date and time.",
+  },
+  rejected: {
+    subject: "Update on your application — Indexia Finance",
+    line: "Thank you for your interest. We will not move forward with your application for now. We will keep your profile for future openings.",
+  },
+  hired: {
+    subject: "Congratulations — you are selected — Indexia Finance",
+    line: "Congratulations! You are selected for this role. Our team will contact you soon with the joining details.",
+  },
+};
+
+const notifyStatusChange = (application) => {
+  const mail = STATUS_EMAILS[application.status];
+  if (!mail || !application.email) return;
+
+  /* Email failure never invalidates the status update. */
+  Promise.resolve()
+    .then(() =>
+      sendEmail({
+        to: application.email,
+        subject: mail.subject,
+        text: [
+          `Hi ${application.fullName},`,
+          "",
+          `Your application for "${application.jobTitleSnapshot}" is now: ${application.status}.`,
+          mail.line,
+          "",
+          "Regards,",
+          "Indexia Finance Careers Team",
+        ].join("\n"),
+      })
+    )
+    .catch((error) => logger.warn(`Career status email failed: ${error.message}`));
 };
 
 const createApplication = async (body = {}, file = null, meta = {}) => {
@@ -387,6 +457,7 @@ const updateApplicationStatus = async (id, status, admin = null) => {
   });
 
   await application.save();
+  notifyStatusChange(application);
   return toAdminApplicationView(application, { detail: true });
 };
 
