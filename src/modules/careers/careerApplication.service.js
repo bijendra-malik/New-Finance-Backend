@@ -127,12 +127,23 @@ const saveLastEmail = async (applicationId, ref, result) => {
           "lastEmail.status": result.status,
           "lastEmail.to": result.to,
           "lastEmail.at": result.at,
+          "lastEmail.error": text(result.error).slice(0, 300),
         },
       }
     );
   } catch (error) {
     logger.warn(`Could not save email status: ${error.message}`);
   }
+};
+
+/* sendEmail { sent, error } deta hai; purane boolean mocks bhi chalte hain. */
+const readSendResult = (result) => {
+  if (result && typeof result === "object") {
+    const sent = result.sent === true;
+    return { sent, error: sent ? "" : text(result.error) || "Email was not sent" };
+  }
+  const sent = result === true;
+  return { sent, error: sent ? "" : "Email was not sent" };
 };
 
 /* Card/popup only shows email state that belongs to the latest status entry. */
@@ -278,6 +289,7 @@ const toAdminApplicationView = (doc, { detail = true, jobInfo = null } = {}) => 
           status: app.lastEmail.status,
           to: app.lastEmail.to ?? "",
           at: app.lastEmail.at ?? null,
+          error: app.lastEmail.error ?? "",
         }
       : null,
   };
@@ -375,19 +387,22 @@ const notifyApplicant = (application) => {
   /* Email failure never invalidates the saved application. */
   Promise.resolve()
     .then(async () => {
-      const sent = await sendEmail({
-        to,
-        subject: mail.subject,
-        text: mail.text,
-        html: mail.html,
-      });
-      if (!sent) {
+      const result = readSendResult(
+        await sendEmail({
+          to,
+          subject: mail.subject,
+          text: mail.text,
+          html: mail.html,
+        })
+      );
+      if (!result.sent) {
         logger.warn(`Career application confirmation email not sent for application ${application._id}`);
       }
       await saveLastEmail(applicationId, emailRef, {
-        status: sent ? "sent" : "failed",
+        status: result.sent ? "sent" : "failed",
         to,
         at: new Date(),
+        error: result.error,
       });
     })
     .catch(async (error) => {
@@ -396,6 +411,7 @@ const notifyApplicant = (application) => {
         status: "failed",
         to,
         at: new Date(),
+        error: error?.message || "Email send failed",
       });
     });
 };
@@ -498,19 +514,22 @@ const notifyStatusChange = (application, interview = {}) => {
   /* Email failure never invalidates the status update. */
   Promise.resolve()
     .then(async () => {
-      const sent = await sendEmail({
-        to,
-        subject: mail.subject,
-        text: content.text,
-        html: content.html,
-      });
-      if (!sent) {
+      const result = readSendResult(
+        await sendEmail({
+          to,
+          subject: mail.subject,
+          text: content.text,
+          html: content.html,
+        })
+      );
+      if (!result.sent) {
         logger.warn(`Career status email not sent for application ${application._id}`);
       }
       await saveLastEmail(applicationId, emailRef, {
-        status: sent ? "sent" : "failed",
+        status: result.sent ? "sent" : "failed",
         to,
         at: new Date(),
+        error: result.error,
       });
     })
     .catch(async (error) => {
@@ -519,6 +538,7 @@ const notifyStatusChange = (application, interview = {}) => {
         status: "failed",
         to,
         at: new Date(),
+        error: error?.message || "Email send failed",
       });
     });
 };
@@ -559,6 +579,7 @@ const createApplication = async (body = {}, file = null, meta = {}) => {
         to: payload.email,
         at: new Date(),
         ref: "application_received",
+        error: "",
       },
       ...(meta?.ip ? { ip: String(meta.ip).slice(0, 45) } : {}),
     });
@@ -729,6 +750,7 @@ const updateApplicationStatus = async (id, status, admin = null, interview = {})
       to: application.email,
       at: new Date(),
       ref: historyId,
+      error: "",
     };
   }
 

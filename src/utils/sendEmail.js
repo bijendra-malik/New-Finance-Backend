@@ -20,6 +20,10 @@ const getTransporter = () => {
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT) || 587,
     secure: Number(process.env.SMTP_PORT) === 465,
+    /* Fail fast: warna blocked port par mail attempt minutes tak "Sending…" atak jata hai. */
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 20000,
     auth: {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
@@ -41,12 +45,13 @@ const sendEmail = async ({ to, subject, html, text }) => {
         console.log("Subject :", subject);
         console.log("Body    :", text || html);
         console.log("====================================");
-        return true;
+        return { sent: true };
       }
+      const reason = "SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS.";
       console.error(
-        `Email not sent to ${to}: SMTP is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS.`
+        `Email not sent to ${to}: ${reason}`
       );
-      return false;
+      return { sent: false, error: reason };
     }
 
     await t.sendMail({
@@ -57,10 +62,11 @@ const sendEmail = async ({ to, subject, html, text }) => {
       text,
     });
 
-    return true;
+    return { sent: true };
   } catch (error) {
-    console.error(`Email Send Error (to ${to}):`, error.message);
-    return false;
+    const reason = error?.message || "Email send failed";
+    console.error(`Email Send Error (to ${to}):`, reason);
+    return { sent: false, error: reason };
   }
 };
 

@@ -169,6 +169,13 @@ const lastEmailSchema = new mongoose.Schema(
       trim: true,
       maxlength: 64,
     },
+    /* Failure reason — sirf failed hone par bharta hai. */
+    error: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 300,
+    },
   },
   { _id: false }
 );

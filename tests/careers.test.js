@@ -978,6 +978,7 @@ describe("admin application management", () => {
           "lastEmail.status": "sent",
           "lastEmail.to": "rahul@example.com",
           "lastEmail.at": expect.any(Date),
+          "lastEmail.error": "",
         },
       }
     );
@@ -1016,6 +1017,65 @@ describe("admin application management", () => {
     expect(newHistoryId).not.toBe("old-entry");
     expect(doc.lastEmail).toMatchObject({ status: "sending", ref: newHistoryId });
     expect(updated.lastEmail).toMatchObject({ status: "sending" });
+  });
+
+  it("saves the mail failure reason from sendEmail in lastEmail.error", async () => {
+    sendEmail.mockResolvedValue({ sent: false, error: "Invalid login: 535 Authentication failed" });
+    const doc = {
+      ...applicationDoc({ status: "new" }),
+      statusHistory: [],
+      save: jest.fn().mockResolvedValue(true),
+    };
+    jest.spyOn(CareerApplication, "findById").mockResolvedValue(doc);
+    const updateSpy = jest.spyOn(CareerApplication, "updateOne").mockResolvedValue({ acknowledged: true });
+
+    await applicationService.updateApplicationStatus(APPLICATION_ID, "shortlisted", {
+      id: ADMIN_ID,
+      name: "Super Admin",
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      { _id: APPLICATION_ID, "lastEmail.ref": doc.statusHistory[0].historyId },
+      {
+        $set: expect.objectContaining({
+          "lastEmail.status": "failed",
+          "lastEmail.error": "Invalid login: 535 Authentication failed",
+        }),
+      }
+    );
+  });
+
+  it("exposes the failure reason in the admin application view", async () => {
+    const doc = applicationDoc({
+      status: "shortlisted",
+      statusHistory: [
+        {
+          historyId: "latest-entry",
+          oldStatus: "new",
+          newStatus: "shortlisted",
+          changedByName: "Super Admin",
+          changedAt: new Date("2026-12-16T10:00:00.000Z"),
+        },
+      ],
+      lastEmail: {
+        type: "status_update",
+        status: "failed",
+        to: "rahul@example.com",
+        at: new Date("2026-12-16T10:00:01.000Z"),
+        ref: "latest-entry",
+        error: "SMTP is not configured",
+      },
+    });
+    jest
+      .spyOn(CareerApplication, "findById")
+      .mockReturnValue({ lean: jest.fn().mockResolvedValue(doc) });
+    jest
+      .spyOn(CareerJob, "find")
+      .mockReturnValue({ select: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue([]) });
+
+    const view = await applicationService.getApplication(APPLICATION_ID);
+    expect(view.lastEmail).toMatchObject({ status: "failed", error: "SMTP is not configured" });
   });
 
   it("hides a stale lastEmail that does not match the latest status entry", async () => {
@@ -1073,6 +1133,7 @@ describe("admin application management", () => {
           "lastEmail.status": "failed",
           "lastEmail.to": "rahul@example.com",
           "lastEmail.at": expect.any(Date),
+          "lastEmail.error": "Email was not sent",
         },
       }
     );
@@ -1106,6 +1167,7 @@ describe("admin application management", () => {
           "lastEmail.status": "failed",
           "lastEmail.to": "rahul@example.com",
           "lastEmail.at": expect.any(Date),
+          "lastEmail.error": "SMTP down",
         },
       }
     );
