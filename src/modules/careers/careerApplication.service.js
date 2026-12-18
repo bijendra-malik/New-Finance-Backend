@@ -663,8 +663,21 @@ const listApplications = async (query = {}) => {
 };
 
 const getApplicationsSummary = async () => {
-  const rows = await CareerApplication.aggregate([
-    { $group: { _id: "$status", count: { $sum: 1 } } },
+  const [rows, jobRows] = await Promise.all([
+    CareerApplication.aggregate([
+      { $group: { _id: "$status", count: { $sum: 1 } } },
+    ]),
+    CareerApplication.aggregate([
+      {
+        $group: {
+          _id: "$jobId",
+          title: { $first: "$jobTitleSnapshot" },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { count: -1, title: 1 } },
+      { $limit: 6 },
+    ]),
   ]);
 
   const byStatus = Object.fromEntries(APPLICATION_STATUSES.map((status) => [status, 0]));
@@ -676,7 +689,13 @@ const getApplicationsSummary = async () => {
     if (APPLICATION_STATUSES.includes(row._id)) byStatus[row._id] = count;
   }
 
-  return { total, byStatus };
+  const byJob = jobRows.map((row) => ({
+    jobId: row._id ? String(row._id) : "open",
+    title: text(row.title) || "Open Application",
+    count: Number(row.count) || 0,
+  }));
+
+  return { total, byStatus, byJob };
 };
 
 const getApplication = async (id) => {
