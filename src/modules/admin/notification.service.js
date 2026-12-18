@@ -424,10 +424,36 @@ const listNotifications = async (viewer, query = {}) => {
         .lean()
     : Promise.resolve([]);
 
-  const [activity, reviews, careers] = await Promise.all([
+  /*
+  Super admin ke liye franchise list aur franchise read receipts bhi pehle
+  batch me hi chala do — ye activity/reviews/careers par depend nahi karte.
+  */
+  const franchisesPromise = viewerIsSuper
+    ? Franchise.find({
+        franchiseStatus: {
+          $in: [FRANCHISE_STATUS.PENDING, FRANCHISE_STATUS.APPROVED, FRANCHISE_STATUS.REJECTED],
+        },
+      })
+        .select(
+          "name franchiseId franchiseStatus franchiseAppliedAt franchiseApprovedAt franchiseRejectedAt businessDetails.adminNote createdAt updatedAt"
+        )
+        .limit(MAX_SCAN)
+        .lean()
+    : Promise.resolve([]);
+  const readReceiptsPromise = viewerIsSuper
+    ? FranchiseNotificationRead.find(since ? { readAt: { $gte: since } } : {})
+        .select("franchiseId key mode readAt")
+        .sort({ readAt: -1 })
+        .limit(MAX_SCAN)
+        .lean()
+    : Promise.resolve([]);
+
+  const [activity, reviews, careers, franchises, readReceipts] = await Promise.all([
     activityPromise,
     reviewsPromise,
     careersPromise,
+    franchisesPromise,
+    readReceiptsPromise,
   ]);
 
   if (activity) {
@@ -471,33 +497,81 @@ const listNotifications = async (viewer, query = {}) => {
   });
 
   if (viewerIsSuper) {
-    const franchises = await Franchise.find({
-      franchiseStatus: {
-        $in: [FRANCHISE_STATUS.PENDING, FRANCHISE_STATUS.APPROVED, FRANCHISE_STATUS.REJECTED],
-      },
-    })
-      .select(
-        "name franchiseId franchiseStatus franchiseAppliedAt franchiseApprovedAt franchiseRejectedAt businessDetails.adminNote createdAt updatedAt"
-      )
-      .limit(MAX_SCAN)
-      .lean();
+    /*
+    Franchise read activity ko 10 second ke bucket me group karo — ek hi click
+    se aayi rows ek notification ban jaati hain.
+    */
+    const grouped = new Map();
+    readReceipts.forEach((row) => {
+      const at = new Date(row.readAt).getTime();
+      if (!Number.isFinite(at)) return;
+      const mode = row.mode === "read_all" ? "read_all" : "read";
+      const bucket = Math.floor(at / 10000);
+      const key = `${row.franchiseId}:${mode}:${bucket}`;
+      const entry = grouped.get(key);
+      if (entry) {
+        entry.count += 1;
+        entry.at = Math.max(entry.at, at);
+        entry.keys.push(row.key);
+      } else {
+        grouped.set(key, { franchiseId: row.franchiseId, mode, bucket, count: 1, at, keys: [row.key] });
+      }
+    });
+
+    const ids = [...new Set([...grouped.values()].map((entry) => entry.franchiseId))];
 
     /*
-    Franchise ne apni application notification padhi ya nahi — read receipts
-    (`franchise:<id>:application:<status>:<at>`) se pata chalta hai. Query
-    franchise ids par scoped hai, taaki kisi bhi franchise ka receipt na chhoote.
+    Read receipts ki keys me customer ka loan bhi hota hai
+    (`franchise:<id>:loan:<applicationNo>:...`), isliye super admin ko seedha
+    dikhta hai kis customer ke kis loan ka update franchise ne padha.
     */
-    const receipts = franchises.length
-      ? await FranchiseNotificationRead.find({
-          franchiseId: { $in: franchises.map((franchise) => franchise._id) },
-        })
-          .select("franchiseId key readAt")
-          .sort({ readAt: -1 })
-          .lean()
-      : [];
+    const loanNos = [
+      ...new Set(
+        [...grouped.values()].flatMap((entry) =>
+          entry.keys
+            .map((key) => /^franchise:[^:]+:loan:([^:]+):/.exec(String(key))?.[1])
+            .filter(Boolean)
+        )
+      ),
+    ].slice(0, 30);
+
+    /*
+    Teeno queries pehle step ke results par depend karti hain, par ek doosre par
+    nahi — isliye ek saath chalao.
+    */
+    const [viewReceipts, franchiseDocs, loanDocBatches] = await Promise.all([
+      /*
+      Franchise ne apni application notification padhi ya nahi — read receipts
+      (`franchise:<id>:application:<status>:<at>`) se pata chalta hai. Query
+      franchise ids par scoped hai, taaki kisi bhi franchise ka receipt na chhoote.
+      */
+      franchises.length
+        ? FranchiseNotificationRead.find({
+            franchiseId: { $in: franchises.map((franchise) => franchise._id) },
+          })
+            .select("franchiseId key readAt")
+            .sort({ readAt: -1 })
+            .lean()
+        : Promise.resolve([]),
+      ids.length
+        ? Franchise.find({ _id: { $in: ids } }).select("name franchiseId").lean()
+        : Promise.resolve([]),
+      loanNos.length
+        ? Promise.all(
+            Object.entries(MODELS).map(async ([productKey, Model]) => {
+              const docs = await Model.find({ applicationNo: { $in: loanNos } })
+                .select("applicationNo fullName")
+                .lean();
+              const label =
+                Object.values(RESOURCE_ROUTES).find((route) => route.productKey === productKey)?.label || "";
+              return docs.map((doc) => ({ ...doc, label }));
+            })
+          )
+        : Promise.resolve([]),
+    ]);
 
     const viewedAtByKey = new Map();
-    receipts.forEach((row) => {
+    viewReceipts.forEach((row) => {
       const status = /^franchise:[^:]+:application:([^:]+):/.exec(String(row.key || ""))?.[1];
       const at = new Date(row.readAt).getTime();
       if (!status || !Number.isFinite(at)) return;
@@ -516,80 +590,18 @@ const listNotifications = async (viewer, query = {}) => {
       item.viewedAt = typeof viewedAt === "number" ? new Date(viewedAt).toISOString() : null;
       items.push(item);
     });
-  }
 
-  /*
-  Franchise ne kaunsi notification padhi / read-all kiya — ye activity super admin
-  ko dikhni chahiye, warna franchise ka kaam review karne ka koi trail nahi.
-  Ek hi click se aayi rows 10 second ke bucket me group hoti hain.
-  */
-  if (viewerIsSuper) {
-    const receipts = await FranchiseNotificationRead.find(
-      since ? { readAt: { $gte: since } } : {}
-    )
-      .select("franchiseId key mode readAt")
-      .sort({ readAt: -1 })
-      .limit(MAX_SCAN)
-      .lean();
-
-    const grouped = new Map();
-    receipts.forEach((row) => {
-      const at = new Date(row.readAt).getTime();
-      if (!Number.isFinite(at)) return;
-      const mode = row.mode === "read_all" ? "read_all" : "read";
-      const bucket = Math.floor(at / 10000);
-      const key = `${row.franchiseId}:${mode}:${bucket}`;
-      const entry = grouped.get(key);
-      if (entry) {
-        entry.count += 1;
-        entry.at = Math.max(entry.at, at);
-        entry.keys.push(row.key);
-      } else {
-        grouped.set(key, { franchiseId: row.franchiseId, mode, bucket, count: 1, at, keys: [row.key] });
-      }
+    const directory = new Map(franchiseDocs.map((doc) => [String(doc._id), doc]));
+    const loanDirectory = new Map();
+    loanDocBatches.flat().forEach((doc) => {
+      if (!doc.applicationNo) return;
+      loanDirectory.set(doc.applicationNo, { customerName: doc.fullName || "", label: doc.label });
     });
 
-    const ids = [...new Set([...grouped.values()].map((entry) => entry.franchiseId))];
-    const directory = new Map();
-    if (ids.length) {
-      const docs = await Franchise.find({ _id: { $in: ids } })
-        .select("name franchiseId")
-        .lean();
-      docs.forEach((doc) => directory.set(String(doc._id), doc));
-    }
-
     /*
-    Read receipts ki keys me customer ka loan bhi hota hai
-    (`franchise:<id>:loan:<applicationNo>:...`), isliye super admin ko seedha
-    dikhta hai kis customer ke kis loan ka update franchise ne padha.
+    Franchise ne kaunsi notification padhi / read-all kiya — ye activity super admin
+    ko dikhni chahiye, warna franchise ka kaam review karne ka koi trail nahi.
     */
-    const loanNos = [
-      ...new Set(
-        [...grouped.values()].flatMap((entry) =>
-          entry.keys
-            .map((key) => /^franchise:[^:]+:loan:([^:]+):/.exec(String(key))?.[1])
-            .filter(Boolean)
-        )
-      ),
-    ].slice(0, 30);
-
-    const loanDirectory = new Map();
-    if (loanNos.length) {
-      await Promise.all(
-        Object.entries(MODELS).map(async ([productKey, Model]) => {
-          const docs = await Model.find({ applicationNo: { $in: loanNos } })
-            .select("applicationNo fullName")
-            .lean();
-          const label =
-            Object.values(RESOURCE_ROUTES).find((route) => route.productKey === productKey)?.label || "";
-          docs.forEach((doc) => {
-            if (!doc.applicationNo) return;
-            loanDirectory.set(doc.applicationNo, { customerName: doc.fullName || "", label });
-          });
-        })
-      );
-    }
-
     grouped.forEach((entry) => {
       const id = String(entry.franchiseId);
       const doc = directory.get(id);
