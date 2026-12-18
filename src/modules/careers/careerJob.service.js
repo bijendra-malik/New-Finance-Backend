@@ -1,6 +1,10 @@
 const {
   CareerJob,
   EMPLOYMENT_TYPES,
+  WORK_MODES,
+  DEFAULT_WORK_MODE,
+  DEFAULT_WORKING_DAYS,
+  DEFAULT_WORK_TIMING,
   GENDER_PREFERENCES,
   GENDER_PREFERENCE_LABELS,
   CAREER_JOB_STATUSES,
@@ -110,6 +114,9 @@ const normalizeJobInput = (body = {}, { partial = false } = {}) => {
   readText("department", "Department", { required: true, max: 120 });
   readText("location", "Location", { required: true, max: 150 });
   readEnum("employmentType", EMPLOYMENT_TYPES, "Employment type");
+  readEnum("workMode", WORK_MODES, "Work mode");
+  readText("workingDays", "Working days", { max: 60 });
+  readText("workTiming", "Work timing", { max: 60 });
   readText("experience", "Experience", { max: 120 });
   readText("educationQualification", "Education qualification", { max: 150 });
 
@@ -198,6 +205,9 @@ const jobBaseView = (job) => ({
   department: job.department ?? "",
   location: job.location ?? "",
   employmentType: job.employmentType ?? "Full-time",
+  workMode: job.workMode || DEFAULT_WORK_MODE,
+  workingDays: job.workingDays || DEFAULT_WORKING_DAYS,
+  workTiming: job.workTiming || DEFAULT_WORK_TIMING,
   experience: job.experience ?? "",
   salaryMin: typeof job.salaryMin === "number" ? job.salaryMin : null,
   salaryMax: typeof job.salaryMax === "number" ? job.salaryMax : null,

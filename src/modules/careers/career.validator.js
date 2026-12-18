@@ -3,6 +3,7 @@ const handleValidationErrors = require("../../middleware/validation.middleware")
 const { isValidEmail } = require("../../utils/validators");
 const {
   EMPLOYMENT_TYPES,
+  WORK_MODES,
   GENDER_PREFERENCES,
   CAREER_JOB_STATUSES,
 } = require("./careerJob.model");
@@ -69,6 +70,9 @@ const jobFieldRules = ({ required }) => [
   textField("department", "Department", { required, max: 120 }),
   textField("location", "Location", { required, max: 150 }),
   enumField("employmentType", "Employment type", EMPLOYMENT_TYPES),
+  enumField("workMode", "Work mode", WORK_MODES),
+  textField("workingDays", "Working days", { min: 0, max: 60 }),
+  textField("workTiming", "Work timing", { min: 0, max: 60 }),
   textField("experience", "Experience", { min: 0, max: 120 }),
   textField("educationQualification", "Education qualification", { min: 0, max: 150 }),
 

@@ -17,6 +17,10 @@ Display labels: Any -> "Both", Male -> "Male", Female -> "Female", Other -> "Oth
 */
 
 const EMPLOYMENT_TYPES = ["Full-time", "Part-time", "Contract", "Internship"];
+const WORK_MODES = ["Work from Office", "Work from Home", "Hybrid"];
+const DEFAULT_WORK_MODE = "Work from Office";
+const DEFAULT_WORKING_DAYS = "6 Days";
+const DEFAULT_WORK_TIMING = "10:00 AM to 07:00 PM";
 const GENDER_PREFERENCES = ["Any", "Male", "Female", "Other"];
 const GENDER_PREFERENCE_LABELS = {
   Any: "Both",
@@ -72,6 +76,30 @@ const careerJobSchema = new mongoose.Schema(
       trim: true,
       default: "",
       maxlength: [120, "Experience is too long (max 120 characters)"],
+    },
+
+    workMode: {
+      type: String,
+      trim: true,
+      enum: {
+        values: WORK_MODES,
+        message: `Work mode must be one of: ${WORK_MODES.join(", ")}`,
+      },
+      default: DEFAULT_WORK_MODE,
+    },
+
+    workingDays: {
+      type: String,
+      trim: true,
+      default: DEFAULT_WORKING_DAYS,
+      maxlength: [60, "Working days is too long (max 60 characters)"],
+    },
+
+    workTiming: {
+      type: String,
+      trim: true,
+      default: DEFAULT_WORK_TIMING,
+      maxlength: [60, "Work timing is too long (max 60 characters)"],
     },
 
     salaryMin: {
@@ -182,6 +210,10 @@ const CareerJob = mongoose.model("CareerJob", careerJobSchema);
 module.exports = {
   CareerJob,
   EMPLOYMENT_TYPES,
+  WORK_MODES,
+  DEFAULT_WORK_MODE,
+  DEFAULT_WORKING_DAYS,
+  DEFAULT_WORK_TIMING,
   GENDER_PREFERENCES,
   GENDER_PREFERENCE_LABELS,
   CAREER_JOB_STATUSES,
