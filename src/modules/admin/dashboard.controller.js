@@ -13,6 +13,7 @@ const {
 const { ENTITY_PRODUCTS, collectEntityUpdates } = require("./adminActivity.service");
 const { collectPendingDecisions } = require("./adminUpdate.service");
 const { buildSupervisorDashboard } = require("./supervisorDashboard.service");
+const { franchiseCustomerStats } = require("./franchiseCustomer.service");
 
 /*
 ==========================================
@@ -135,6 +136,14 @@ const stats = async (req, res, next) => {
     const accessibleProducts = Object.entries(RESOURCE_ROUTES).filter(([, entry]) =>
       hasProductAccess(req.admin, entry.productKey)
     );
+    /*
+    Dashboard ka franchise stats ab isi response me aata hai — frontend alag
+    `/franchise-customers/stats` call nahi karta. Super admin ko hamesha chahiye;
+    assigned admin ko tabhi jab franchises module aur koi loan product ho.
+    */
+    const includeFranchiseStats =
+      isSuperAdmin(req.admin) ||
+      (hasModuleAccess(req.admin, "franchises") && accessibleProducts.length > 0);
 
     /*
     Entity activity is included only for modules assigned to this admin;
@@ -162,6 +171,7 @@ const stats = async (req, res, next) => {
       updatesRaw,
       entityBatches,
       pendingDecisions,
+      franchiseStatsResult,
     ] = await Promise.all([
       // Customer metrics are hidden from admins without customer-module access.
       canViewCustomers
@@ -283,6 +293,12 @@ const stats = async (req, res, next) => {
       ),
       /* Super admin ko seedha dikhe: kis record ka final decision pending hai. */
       isSuperAdmin(req.admin) ? collectPendingDecisions() : Promise.resolve(null),
+      /* Franchise stats fail ho to bhi dashboard load hona chahiye. */
+      includeFranchiseStats
+        ? franchiseCustomerStats()
+            .then((value) => ({ value }))
+            .catch(() => ({ error: true }))
+        : Promise.resolve(null),
     ]);
 
     const recent = recentRaw
@@ -352,6 +368,12 @@ const stats = async (req, res, next) => {
         recent,
         recentUpdates,
         ...(pendingDecisions ? { pendingDecisions } : {}),
+        ...(franchiseStatsResult?.value
+          ? { franchiseCustomerStats: franchiseStatsResult.value }
+          : {}),
+        ...(franchiseStatsResult?.error
+          ? { franchiseCustomerStatsError: "Could not load franchise customer statistics." }
+          : {}),
         generatedAt: new Date().toISOString(),
       },
     });
