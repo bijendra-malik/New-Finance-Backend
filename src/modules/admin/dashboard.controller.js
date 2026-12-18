@@ -139,11 +139,11 @@ const stats = async (req, res, next) => {
     /*
     Dashboard ka franchise stats ab isi response me aata hai — frontend alag
     `/franchise-customers/stats` call nahi karta. Super admin ko hamesha chahiye;
-    assigned admin ko tabhi jab franchises module aur koi loan product ho.
+    assigned admin ko tabhi jab franchises module ho (yahan loan dashboard
+    access ka matlab hai kam se kam ek loan product assigned hai).
     */
     const includeFranchiseStats =
-      isSuperAdmin(req.admin) ||
-      (hasModuleAccess(req.admin, "franchises") && accessibleProducts.length > 0);
+      isSuperAdmin(req.admin) || hasModuleAccess(req.admin, "franchises");
 
     /*
     Entity activity is included only for modules assigned to this admin;
