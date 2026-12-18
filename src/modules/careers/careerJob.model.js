@@ -20,7 +20,7 @@ const EMPLOYMENT_TYPES = ["Full-time", "Part-time", "Contract", "Internship"];
 const WORK_MODES = ["Work from Office", "Work from Home", "Hybrid"];
 const DEFAULT_WORK_MODE = "Work from Office";
 const DEFAULT_WORKING_DAYS = "6 Days";
-const DEFAULT_WORK_TIMING = "10:00 AM to 07:00 PM";
+const DEFAULT_WORK_TIMING = "09:30 AM to 06:30 PM";
 const GENDER_PREFERENCES = ["Any", "Male", "Female", "Other"];
 const GENDER_PREFERENCE_LABELS = {
   Any: "Both",

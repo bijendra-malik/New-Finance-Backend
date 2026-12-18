@@ -47,7 +47,7 @@ const slugify = (value) => {
 };
 
 const toList = (value) => {
-  const raw = typeof value === "string" ? value.split(/[\r\n,]+/) : value;
+  const raw = typeof value === "string" ? value.split(/[\r\n]+/) : value;
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
   return raw
