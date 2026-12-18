@@ -228,6 +228,15 @@ const buildLoanSchema = (productKey) => {
     { expireAfterSeconds: AUTO_REJECTED_TTL_SECONDS }
   );
 
+  // Dashboard, admin lists aur activity feed ke sort/filter queries ke liye.
+  schema.index({ createdAt: -1 });
+  schema.index({ status: 1, createdAt: -1 });
+  schema.index({ user: 1, createdAt: -1 });
+  schema.index({ franchise: 1, createdAt: -1 });
+  schema.index({ franchiseCustomer: 1, createdAt: -1 });
+  schema.index({ "adminUpdates.addedAt": -1 }, { sparse: true });
+  schema.index({ applicationNo: 1 });
+
   return schema;
 };
 
