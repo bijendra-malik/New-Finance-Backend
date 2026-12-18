@@ -3,6 +3,7 @@ require("./config/env");
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
+const compression = require("compression");
 const morgan = require("morgan");
 const mongoSanitize = require("express-mongo-sanitize");
 const xss = require("xss-clean");
@@ -13,6 +14,9 @@ const app = express();
    Security Middlewares
 ============================ */
 app.use(helmet());
+
+// Bade JSON responses (dashboard, lists) gzip/brotli me bhejo.
+app.use(compression());
 
 // Prevent NoSQL injection attacks
 app.use((req, res, next) => {
