@@ -69,8 +69,6 @@ const TAGS_BY_ENTITY = {
   franchise: FRANCHISE_UPDATE_TAGS,
 };
 
-const ENTITY_KEYS = ["customer", "franchise"];
-
 /*
 Schema sirf un values ko allow karta hai jo us entity ke liye banti hain. Pehle
 dono entities ke tags ek hi flat enum me daale jaate the, jisse customer par
@@ -146,7 +144,6 @@ module.exports = {
   MAX_UPDATE_TEXT,
   MAX_UPDATES_PER_RECORD,
   ENTITY_UPDATE_KINDS,
-  ENTITY_KEYS,
   CUSTOMER_UPDATE_TAGS,
   FRANCHISE_UPDATE_TAGS,
   ENTITY_DECISIONS,
