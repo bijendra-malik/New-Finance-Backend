@@ -4,7 +4,6 @@ const { filterPermissionsForScopes } = require("../../constants/adminPermissions
 const {
   adminScope,
   hasModuleAccess,
-  MODULE_ACCESS_ALL,
   MODULE_ACCESS_KEYS,
 } = require("./adminLoanAccess");
 
