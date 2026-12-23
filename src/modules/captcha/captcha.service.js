@@ -207,7 +207,6 @@ module.exports = {
   newChallenge,
   verifyChallenge,
   consumeToken,
-  CHALLENGE_TTL_SECONDS: CHALLENGE_TTL_MS / 1000,
   TOKEN_TTL_SECONDS: TOKEN_TTL_MS / 1000,
   MAX_ATTEMPTS,
 };
