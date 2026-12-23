@@ -135,9 +135,6 @@ const appliesToAnyScope = (key, scopes = []) => {
 const filterPermissionsForScopes = (value, scopes) =>
   normalizePermissions(value).filter((key) => appliesToAnyScope(key, scopes));
 
-const isSubAdminRole = (role) => role === ADMIN_ROLE.SUB;
-const isSuperAdminRole = (role) => role === ADMIN_ROLE.SUPER;
-
 module.exports = {
   ADMIN_ROLE,
   PERMISSION_SCOPE,
@@ -149,6 +146,4 @@ module.exports = {
   appliesToAnyScope,
   normalizePermissions,
   filterPermissionsForScopes,
-  isSubAdminRole,
-  isSuperAdminRole,
 };
