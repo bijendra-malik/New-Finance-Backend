@@ -13,12 +13,6 @@ Customers are the registered users of the public loan portal
 ==========================================
 */
 
-const badRequest = (message) => {
-  const error = new Error(message);
-  error.statusCode = 400;
-  return error;
-};
-
 const notFound = (message) => {
   const error = new Error(message);
   error.statusCode = 404;
