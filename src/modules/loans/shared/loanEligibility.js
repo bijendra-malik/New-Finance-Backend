@@ -28,7 +28,6 @@ masters `companyTypes` seed (scripts/seedMasters.js):
 */
 
 const {
-  assertLoanEligibility,
   creditStatus,
   withReapplyWindow,
   MIN_CREDIT_SCORE,
@@ -45,12 +44,6 @@ const companyTypeReason = (value) => `Company type "${value}" is not eligible fo
 
 const salaryReceivedAsReason = (value) =>
   `Salary received as "${value}" is not eligible for this loan.`;
-
-const forbidden = (message) => {
-  const error = new Error(message);
-  error.statusCode = 403;
-  return error;
-};
 
 /** Some clients wrap the payload in a `data` object (same rule as loan.service). */
 const unwrap = (body) =>
@@ -121,25 +114,6 @@ const salaryReceivedAsRejectionReason = (productKey, body) => {
 };
 
 /**
- * Final-submit gate — application create karne se theek pehle call karo.
- *
- * Salaried policy pehle check hoti hai (company type + salary received as) —
- * wo permanent hai: score dobara check karwa kar bhi wo applicant eligible
- * nahi hoga, isliye pehle usi ka clear reason dena sahi hai. Uske baad
- * credit-score rule (600+ + 24-hour window) chalta hai, jiska behavior
- * bilkul waisa hi hai jaisa pehle tha.
- */
-const assertLoanApplicationEligibility = (productKey, body, account) => {
-  const reason =
-    companyTypeRejectionReason(productKey, body) ||
-    salaryReceivedAsRejectionReason(productKey, body);
-  if (reason) throw forbidden(reason);
-
-  assertLoanEligibility(account);
-  return true;
-};
-
-/**
  * Credit-score wala hissa — message return karta hai (throw nahi), taaki final
  * submit par wahi reason application ke `adminNote` me save ho sake.
  * Message credit.service.assertLoanEligibility ke bilkul same hain.
@@ -188,5 +162,4 @@ module.exports = {
   salaryReceivedAsRejectionReason,
   creditRejectionReason,
   loanEligibilityRejectionReason,
-  assertLoanApplicationEligibility,
 };
