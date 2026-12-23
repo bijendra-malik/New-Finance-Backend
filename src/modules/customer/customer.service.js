@@ -70,15 +70,6 @@ const plain = (doc) => (typeof doc.toObject === "function" ? doc.toObject() : { 
 
 /* --------------------------------------------------------------- apply -- */
 
-/** Age in whole years from a birth date. */
-const ageInYears = (birthDate) => {
-  const now = new Date();
-  let age = now.getFullYear() - birthDate.getFullYear();
-  const monthDiff = now.getMonth() - birthDate.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birthDate.getDate())) age -= 1;
-  return age;
-};
-
 /*
 Loan form ka SCREEN — ek hi call me jo bhi form ko chahiye.
 
@@ -418,6 +409,5 @@ module.exports = {
   getCustomerSummary,
   buildStatusView,
   resolveProduct,
-  ageInYears,
   PAN_REGEX,
 };
