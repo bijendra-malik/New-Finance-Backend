@@ -33,10 +33,7 @@ const LOAN_TYPE_SLUGS = [
 /** `"all"` means every loan product (super admins always get this). */
 const LOAN_ACCESS_ALL = "all";
 
-const isLoanTypeSlug = (value) => LOAN_TYPE_SLUGS.includes(value);
-
 module.exports = {
   LOAN_TYPE_SLUGS,
   LOAN_ACCESS_ALL,
-  isLoanTypeSlug,
 };
