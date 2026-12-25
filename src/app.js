@@ -127,6 +127,12 @@ OTP mail Hostinger SMTP se jati hai, isliye Render free par /send 503 dega.
 app.use("/api/otp", require("./modules/emailOtp/emailOtp.routes"));
 
 app.use("/api/masters", require("./modules/masters/master.routes"));
+
+/*
+Website "Know Your Score" (public) — order → PayU payment → credit report
+(CIBIL / CRIF via Total eKYC) → score. Report sirf paid order par fetch hoti hai.
+*/
+app.use("/api/credit-score", require("./modules/creditScore/creditScore.routes"));
 app.use("/api/employment-types", require("./modules/masters/employmentType.routes"));
 
 app.use("/api/admin", require("./modules/admin"));

@@ -1,0 +1,291 @@
+# CREDIT SCORE API — Know Your Score (website)
+
+> Public API for the website page `/know-your-score`.
+> Flow: form → **PayU payment** → payment verify hone ke baad credit report (CIBIL / CRIF via Total eKYC) → score.
+>
+> Credit report kabhi frontend se call nahi hoti. PayU key/salt aur Total eKYC token sirf backend me hain.
+> Frontend ko sirf is doc ke 4 endpoints chahiye.
+
+Base URL:
+- Production: `https://new-finance-back.onrender.com/api/credit-score`
+- Local: `http://localhost:5000/api/credit-score`
+
+CORS: backend `FRONTEND_URL` me website origin hona chahiye (`https://indexia-finance-web.vercel.app`).
+
+---
+
+## 0) Price (abhi ke liye)
+
+| Bureau | Price | Default |
+|---|---|---|
+| CIBIL (`cibil`) | **₹99** | `CREDIT_SCORE_PRICE_CIBIL` |
+| CRIF (`crif`) | **₹59** | `CREDIT_SCORE_PRICE_CRIF` |
+
+Price backend env se aata hai. Badalna ho to env change karo — frontend ko `GET /products` se naya price mil jayega.
+
+---
+
+## 1) Flow (frontend ke liye)
+
+```text
+1. GET  /products                      → CIBIL ₹99 / CRIF ₹59
+2. User form bhare: First name, Last name, Mobile, Consent ✔, Bureau
+3. POST /order                         → { orderId, amount, payuAction, payuParams }
+4. Website hidden HTML form POST kare payuAction par (payuParams ke saath)
+   → browser PayU checkout par chala jata hai (UPI / card / netbanking)
+5. User pay kare → PayU backend callback par aata hai (surl/furl)
+6. Backend browser ko redirect karta hai:
+   https://indexia-finance-web.vercel.app/know-your-score/result?orderId=<orderId>
+7. Result page har 2.5 s par GET /status/:orderId poll kare:
+   pending_payment / processing → ready (score + band) | failed (message)
+```
+
+**Zaroori:**
+- `payuParams` ko waise hi bhejo jaisa mila hai — koi field badlo mat, warna hash fail hoga.
+- Report call payment ke **baad** hoti hai. Payment cancel/fail ho to koi report call nahi hoti.
+- `orderId` unguessable hai (`CS` + 16 hex). Isi se status milta hai.
+- Result page refresh/reload par bhi chalta hai — `orderId` URL query me hai.
+
+---
+
+## 2) GET /products
+
+```bash
+curl -s https://new-finance-back.onrender.com/api/credit-score/products
+```
+
+```json
+{
+  "success": true,
+  "products": [
+    { "bureau": "cibil", "label": "CIBIL", "price": 99 },
+    { "bureau": "crif", "label": "CRIF", "price": 59 }
+  ]
+}
+```
+
+---
+
+## 3) POST /order
+
+```bash
+curl -s -X POST https://new-finance-back.onrender.com/api/credit-score/order \
+  -H 'Content-Type: application/json' \
+  -d '{"firstName":"Amit","lastName":"Grover","mobile":"9876543210","bureau":"cibil","consent":true}'
+```
+
+Body:
+
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| `firstName` | string | yes | 2–60 chars, letters |
+| `lastName` | string | yes | 2–60 chars, letters |
+| `mobile` | string | yes | 10 digit, `6-9` se shuru |
+| `bureau` | string | no | `cibil` (default) ya `crif` |
+| `consent` | boolean | yes | `true` hi chalega |
+| `email` | string | no | optional; na ho to backend `CREDIT_SCORE_EMAIL` use karta hai (PayU ko email chahiye) |
+
+**201:**
+```json
+{
+  "success": true,
+  "orderId": "CS8F2C1D9A4B7E6F10",
+  "amount": 99,
+  "payuAction": "https://test.payu.in/_payment",
+  "payuParams": {
+    "key": "gtKFFx",
+    "txnid": "CS8F2C1D9A4B7E6F10",
+    "amount": "99.00",
+    "productinfo": "Credit Score Report - CIBIL",
+    "firstname": "Amit",
+    "email": "care@indexiafinance.com",
+    "phone": "9876543210",
+    "surl": "https://new-finance-back.onrender.com/api/credit-score/payu/callback",
+    "furl": "https://new-finance-back.onrender.com/api/credit-score/payu/callback",
+    "udf1": "CS8F2C1D9A4B7E6F10",
+    "udf2": "cibil",
+    "hash": "…"
+  }
+}
+```
+
+Frontend: `payuAction` par hidden form POST karo (sab `payuParams` hidden inputs ke saath).
+
+**Errors:**
+- `400` — validation (`{ "success": false, "message": "…" }`)
+- `429` — rate limit (10 orders / 10 min per IP)
+- `503` — PayU configured nahi hai
+
+---
+
+## 4) POST /payu/callback (PayU ke liye — frontend call nahi karta)
+
+PayU apne `surl`/`furl` par form POST karta hai. Backend:
+1. reverse hash verify karta hai
+2. `status === "success"` → order `processing`, phir **tabhi** report API call
+3. result ke hisaab se `ready` ya `failed`
+4. browser ko `302` redirect karta hai: `FRONTEND_URL/know-your-score/result?orderId=<orderId>`
+
+Report call:
+
+| Bureau | Endpoint (Total eKYC) | Body | Score path |
+|---|---|---|---|
+| CIBIL | `/api/credit-report/individual/cibil/v2/combine` | `firstName`, `middleName`, `lastName`, `mobileNumber`, `remark` | `data.cibilData…Borrower.CreditScore.riskScore` |
+| CRIF | `/api/credit-report/individual/crif-pdf/v2` | `name`, `mobile`, `consent: true` | `data.credit_report.SCORES.SCORE["SCORE-VALUE"]` |
+
+- Header: `Authorization: Bearer <TOTAL_EKYC_TOKEN>` (backend env).
+- Ek order par **ek hi** report call (atomic claim) — duplicate callback par dobara nahi.
+- Hash galat → order ka status nahi badalta, koi report call nahi.
+- Payment fail/cancel → `failed`, report call nahi.
+
+---
+
+## 5) GET /status/:orderId
+
+Result page polling ke liye. PII nahi jaati (naam/mobile/email nahi).
+
+```bash
+curl -s https://new-finance-back.onrender.com/api/credit-score/status/CS8F2C1D9A4B7E6F10
+```
+
+**Payment abhi nahi hua:**
+```json
+{ "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "pending_payment", "bureau": "cibil", "amount": 99 }
+```
+
+**Report fetch ho rahi hai:**
+```json
+{ "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "processing", "bureau": "cibil", "amount": 99 }
+```
+
+**Score mil gaya:**
+```json
+{
+  "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "ready",
+  "bureau": "cibil", "amount": 99,
+  "score": 762,
+  "band": { "key": "excellent", "label": "Excellent" },
+  "provider": "CIBIL",
+  "checkedAt": "2026-12-25T10:12:00.000Z",
+  "reportUrl": null
+}
+```
+
+- `score` `null` ho sakta hai (record mila par bureau me score nahi) — "—" dikhao.
+- `band` keys: `excellent` (750+), `good` (700–749), `fair` (650–699), `caution` (<650).
+
+**Fail:**
+```json
+{
+  "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "failed",
+  "bureau": "cibil", "amount": 99,
+  "message": "Payment was not completed."
+}
+```
+
+Messages:
+- `Payment was not completed.`
+- `No credit record found for this mobile number.`
+- `The name and mobile number did not match the credit bureau record.`
+- `We could not fetch your credit report right now. If money was deducted, contact support with your order ID.`
+
+**Errors:** `404` order nahi mila, `429` rate limit (120/min per IP).
+
+Result page polling rule:
+- `ready` / `failed` aaye → polling band.
+- 2.5 s interval, ~40 tries (100 s — Render cold start). Uske baad "We could not confirm your payment. If money was deducted, contact support with order ID." dikhao.
+
+---
+
+## 6) Backend env vars
+
+```env
+# PayU
+PAYU_KEY=...
+PAYU_SALT=...
+PAYU_ENV=test                                  # test | prod (prod → secure.payu.in)
+# PAYU_BASE_URL=                               # optional override
+# PAYU_SURL=                                   # optional; default: BACKEND_URL/RENDER_EXTERNAL_URL + /api/credit-score/payu/callback
+# PAYU_FURL=                                   # optional; default = SURL
+
+# Total eKYC (FinB) — credit report
+TOTAL_EKYC_BASE_URL=https://live.totalekyc.com
+TOTAL_EKYC_TOKEN=...
+CREDIT_SCORE_REPORT_TIMEOUT_MS=15000
+
+# Price + email
+CREDIT_SCORE_PRICE_CIBIL=99
+CREDIT_SCORE_PRICE_CRIF=59
+CREDIT_SCORE_EMAIL=care@indexiafinance.com     # PayU ko email chahiye (form me email na ho to ye)
+
+# Already used by app
+FRONTEND_URL=https://indexia-finance-web.vercel.app
+BACKEND_URL=https://new-finance-back.onrender.com   # ya Render ka RENDER_EXTERNAL_URL auto milta hai
+```
+
+SURL/FURL **public HTTPS** hona chahiye (localhost par PayU callback nahi aayega). Local testing ke liye ngrok/cloudflared use karo aur `PAYU_SURL` set karo.
+
+---
+
+## 7) Testing (PayU test mode)
+
+1. Env: `PAYU_ENV=test` + PayU dashboard (Test Mode → Developer → API Keys) ka key/salt.
+2. `POST /order` → response me `payuAction: https://test.payu.in/_payment` aana chahiye.
+3. Browser me `payuParams` ka hidden form submit karo (ya Postman me HTML form bana ke kholo).
+4. Test payment:
+   - Card: `5123456789012346`, exp `05/30`, CVV `123`, OTP `123456`
+   - NetBanking: bank `payu`, user `payu`, password `payu`, OTP `123456`
+   - UPI: koi bhi id jaise `test@payu`
+5. PayU callback → `status=success` → report call → result page `?orderId=...`.
+6. `GET /status/:orderId` → `ready` + score.
+
+Local callback test (bina PayU ke) — hash khud banao:
+
+```js
+const crypto = require("crypto");
+const salt = process.env.PAYU_SALT;
+const key = process.env.PAYU_KEY;
+const b = {
+  status: "success",
+  txnid: "CS8F2C1D9A4B7E6F10",
+  amount: "99.00",
+  productinfo: "Credit Score Report - CIBIL",
+  firstname: "Amit",
+  email: "care@indexiafinance.com",
+  udf1: "CS8F2C1D9A4B7E6F10",
+  udf2: "cibil",
+  udf3: "", udf4: "", udf5: "",
+};
+b.hash = crypto.createHash("sha512")
+  .update([salt, b.status, "", "", "", "", "", b.udf5, b.udf4, b.udf3, b.udf2, b.udf1, b.email, b.firstname, b.productinfo, b.amount, b.txnid, key].join("|"))
+  .digest("hex");
+console.log(new URLSearchParams(b).toString());
+```
+```bash
+curl -i -X POST http://localhost:5000/api/credit-score/payu/callback \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data '<output of the script above>'
+```
+
+---
+
+## 8) Files (backend)
+
+| File | Kaam |
+|---|---|
+| `src/modules/creditScore/creditScore.routes.js` | 4 public routes + rate limit |
+| `src/modules/creditScore/creditScore.controller.js` | HTTP handlers + callback redirect |
+| `src/modules/creditScore/creditScore.service.js` | validation, order, callback, status |
+| `src/modules/creditScore/creditBureau.service.js` | Total eKYC CIBIL/CRIF call + score parse |
+| `src/modules/creditScore/payu.service.js` | PayU hash + form params + reverse hash |
+| `src/modules/creditScore/creditScore.model.js` | `CreditScoreOrder` collection |
+| `src/middleware/rateLimit.middleware.js` | `creditScoreOrderLimiter`, `creditScoreStatusLimiter` |
+| `src/app.js` | `app.use("/api/credit-score", …)` |
+
+---
+
+## 9) Limits / follow-ups (abhi nahi kiya)
+
+- Refund: payment ho gaya par report fail (`failed` + `paidAt` set) — abhi manual refund, order ID se track karo.
+- Admin screen: orders dekhne ke liye `/api/admin/credit-score-orders` abhi nahi hai (zaroorat ho to add karna).
+- CRIF fallback: user ne jo bureau choose kiya, wahi call hota hai. CIBIL no-hit par CRIF auto-fallback abhi nahi hai.

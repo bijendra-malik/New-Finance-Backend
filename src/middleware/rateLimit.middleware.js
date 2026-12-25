@@ -177,6 +177,33 @@ const careerApplicationLimiter = rateLimit({
   },
 });
 
+/*
+Credit score orders — har order ke baad PayU payment aur paid report API call
+hote hain, isliye tight: 10 minute me 10 orders ek IP se.
+*/
+const creditScoreOrderLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many payment requests from this device. Please try again in a few minutes.",
+  },
+});
+
+/* Result page 2.5 s par poll karta hai — read-only, isliye 1 minute me 120. */
+const creditScoreStatusLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many status requests. Please try again in a minute.",
+  },
+});
+
 module.exports = {
   otpRequestLimiter,
   otpVerifyLimiter,
@@ -190,4 +217,6 @@ module.exports = {
   emailOtpVerifyLimiter,
   careerLimiter,
   careerApplicationLimiter,
+  creditScoreOrderLimiter,
+  creditScoreStatusLimiter,
 };

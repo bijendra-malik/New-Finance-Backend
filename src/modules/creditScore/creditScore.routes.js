@@ -1,0 +1,31 @@
+const router = require("express").Router();
+
+const controller = require("./creditScore.controller");
+const {
+  creditScoreOrderLimiter,
+  creditScoreStatusLimiter,
+} = require("../../middleware/rateLimit.middleware");
+
+/*
+==========================================
+Public credit score API — mounted at /api/credit-score
+
+  GET  /products          CIBIL / CRIF + price (₹99 / ₹59, env se)
+  POST /order             form → order + PayU form params
+  POST /payu/callback     PayU SURL/FURL — hash verify, phir report call
+  GET  /status/:orderId   frontend polling (processing → ready | failed)
+
+Koi auth nahi (website public hai), isliye IP rate limit lagti hai.
+==========================================
+*/
+
+router.get("/products", controller.products);
+
+router.post("/order", creditScoreOrderLimiter, controller.createOrder);
+
+/* PayU server-to-server callback — form-urlencoded body */
+router.post("/payu/callback", controller.payuCallback);
+
+router.get("/status/:orderId", creditScoreStatusLimiter, controller.status);
+
+module.exports = router;

@@ -1,0 +1,345 @@
+const crypto = require("crypto");
+
+const { CreditScoreOrder } = require("./creditScore.model");
+const payu = require("./payu.service");
+const bureau = require("./creditBureau.service");
+const logger = require("../../utils/logger");
+const { isValidEmail } = require("../../utils/validators");
+
+/*
+==========================================
+Credit score service (website "Know Your Score")
+
+  1) listProducts()        — CIBIL / CRIF + price (env se, default 99 / 59)
+  2) createOrder()         — consent record + PayU form params
+  3) handlePayuCallback()  — hash verify → payment OK tabhi report call
+  4) getStatus()           — frontend polling (score / band / failed message)
+
+Paisa aur report ka rule: report API sirf verified payment ke baad chalti hai,
+aur ek order par sirf ek baar (atomic claim).
+==========================================
+*/
+
+const BUREAUS = [
+  {
+    key: "cibil",
+    label: "CIBIL",
+    provider: "CIBIL",
+    priceEnv: "CREDIT_SCORE_PRICE_CIBIL",
+    defaultPrice: 99,
+    productInfo: "Credit Score Report - CIBIL",
+  },
+  {
+    key: "crif",
+    label: "CRIF",
+    provider: "CRIF High Mark",
+    priceEnv: "CREDIT_SCORE_PRICE_CRIF",
+    defaultPrice: 59,
+    productInfo: "Credit Score Report - CRIF",
+  },
+];
+
+const CONSENT_TEXT =
+  "I confirm this is my own credit check and I authorise Indexia Finance and its credit bureau partner to fetch my credit report.";
+
+const ORDER_ID_PATTERN = /^CS[0-9A-F]{16}$/;
+const MOBILE_PATTERN = /^[6-9]\d{9}$/;
+const NAME_PATTERN = /^[A-Za-z][A-Za-z .'-]{1,59}$/;
+
+const badRequest = (message) => {
+  const error = new Error(message);
+  error.statusCode = 400;
+  return error;
+};
+
+const notFound = (message = "Order not found") => {
+  const error = new Error(message);
+  error.statusCode = 404;
+  return error;
+};
+
+const text = (value) => {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+};
+
+const bureauConfig = (key) => BUREAUS.find((item) => item.key === key) || null;
+
+const priceFor = (config) => {
+  const configured = Number(process.env[config.priceEnv]);
+  return Number.isFinite(configured) && configured > 0 ? configured : config.defaultPrice;
+};
+
+const defaultEmail = () =>
+  String(process.env.CREDIT_SCORE_EMAIL || "care@indexiafinance.com").trim();
+
+const websiteBase = () =>
+  String(process.env.FRONTEND_URL || "")
+    .split(",")[0]
+    .trim()
+    .replace(/\/+$/, "");
+
+/* Frontend ka result page — PayU ke baad user yahan wapas aata hai. */
+const resultUrl = (orderId) => {
+  const base = websiteBase();
+  if (!base) return null;
+  const query = orderId ? `?orderId=${encodeURIComponent(orderId)}` : "";
+  return `${base}/know-your-score/result${query}`;
+};
+
+const listProducts = () =>
+  BUREAUS.map((config) => ({
+    bureau: config.key,
+    label: config.label,
+    price: priceFor(config),
+  }));
+
+const validateOrderInput = (body = {}) => {
+  const firstName = text(body.firstName);
+  const lastName = text(body.lastName);
+  const mobile = text(body.mobile ?? body.mobileNumber).replace(/\D/g, "");
+  const bureauKey = text(body.bureau).toLowerCase() || "cibil";
+  const consent = body.consent === true;
+  const email = text(body.email).toLowerCase() || defaultEmail();
+
+  const errors = [];
+  if (!NAME_PATTERN.test(firstName)) errors.push("Enter a valid first name");
+  if (!NAME_PATTERN.test(lastName)) errors.push("Enter a valid last name");
+  if (!MOBILE_PATTERN.test(mobile)) errors.push("Enter a valid 10-digit mobile number");
+  if (!bureauConfig(bureauKey)) errors.push("Select a valid credit bureau (cibil or crif)");
+  if (!consent) errors.push("Consent is required to fetch your credit report");
+  if (email && !isValidEmail(email)) errors.push("Enter a valid email address");
+
+  if (errors.length) throw badRequest(errors.join(", "));
+
+  return {
+    firstName,
+    lastName,
+    mobile,
+    bureau: bureauKey,
+    consent: true,
+    email,
+  };
+};
+
+/*
+Order banao + PayU ke form params lauta do.
+Order pehle DB me save hota hai (pending_payment) — PayU fail hua to bhi
+record rehta hai, aur user wapas aaye to purana order pending hi dikhata hai.
+*/
+const createOrder = async (body, meta = {}) => {
+  const input = validateOrderInput(body);
+  const config = bureauConfig(input.bureau);
+  const amount = priceFor(config);
+  const orderId = `CS${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
+  const firstname = input.firstName;
+
+  const { action, params } = payu.initiateParams({
+    orderId,
+    amount,
+    productinfo: config.productInfo,
+    firstname,
+    email: input.email,
+    phone: input.mobile,
+    bureau: input.bureau,
+  });
+
+  await CreditScoreOrder.create({
+    orderId,
+    txnid: orderId,
+    bureau: input.bureau,
+    firstName: input.firstName,
+    lastName: input.lastName,
+    mobile: input.mobile,
+    email: input.email,
+    amount,
+    consent: true,
+    consentText: CONSENT_TEXT,
+    consentAt: new Date(),
+    consentIp: meta.ip ? String(meta.ip).slice(0, 45) : "",
+    status: "pending_payment",
+  });
+
+  return {
+    orderId,
+    amount,
+    payuAction: action,
+    payuParams: params,
+  };
+};
+
+const failOrder = async (order, { reason, message, extra = {} }) => {
+  await CreditScoreOrder.findOneAndUpdate(
+    { _id: order._id, status: { $in: ["pending_payment", "processing"] } },
+    {
+      $set: {
+        status: "failed",
+        failureReason: reason,
+        failureMessage: message,
+        ...extra,
+      },
+    }
+  );
+};
+
+/* Payment verified → report call → order ready/failed. */
+const fetchAndSaveReport = async (order) => {
+  try {
+    const report = await bureau.fetchCreditReport(order);
+
+    if (!report.hit) {
+      await failOrder(order, {
+        reason: "NO_CREDIT_RECORD",
+        message: "No credit record found for this mobile number.",
+      });
+      return;
+    }
+
+    const band = bureau.scoreBand(report.score);
+
+    await CreditScoreOrder.findOneAndUpdate(
+      { _id: order._id, status: "processing" },
+      {
+        $set: {
+          status: "ready",
+          score: report.score,
+          band: band || { key: "", label: "" },
+          provider: report.provider || "",
+          referenceId: report.referenceId || "",
+          reportTransactionId: report.transactionId || "",
+          reportUrl: report.reportUrl || "",
+          checkedAt: new Date(),
+          failureReason: "",
+          failureMessage: "",
+        },
+      }
+    );
+  } catch (error) {
+    const isKnown = error instanceof bureau.CreditReportError;
+    const reason = isKnown ? error.code : "REPORT_FETCH_FAILED";
+
+    if (!isKnown) logger.error(`Credit report fetch failed for ${order.orderId}: ${error.message}`, error);
+    else logger.warn(`Credit report failed for ${order.orderId}: ${reason} — ${error.message}`);
+
+    const message =
+      reason === "NO_CREDIT_RECORD"
+        ? "No credit record found for this mobile number."
+        : reason === "DETAILS_MISMATCH"
+          ? "The name and mobile number did not match the credit bureau record."
+          : "We could not fetch your credit report right now. If money was deducted, contact support with your order ID.";
+
+    await failOrder(order, { reason, message });
+  }
+};
+
+/*
+PayU callback (surl/furl). Return `{ orderId, redirectUrl, processed }`.
+
+- Hash galat → order ko chhote hi, koi status change nahi (fake callback se
+  order fail nahi ho sakta).
+- status !== "success" → failed, report call nahi.
+- success → atomic claim (pending_payment → processing), phir report call.
+  Duplicate callback par claim fail hota hai, isliye dobara report nahi mangti.
+*/
+const handlePayuCallback = async (body = {}) => {
+  const txnid = text(body.txnid);
+  if (!txnid) throw badRequest("Missing txnid");
+
+  const order = await CreditScoreOrder.findOne({ txnid });
+  if (!order) throw notFound("Order not found");
+
+  const redirectUrl = resultUrl(order.orderId);
+  const verified = payu.verifyResponseHash(body);
+
+  if (!verified) {
+    logger.warn(`PayU callback hash mismatch for order ${order.orderId}`);
+    return { orderId: order.orderId, redirectUrl, processed: false };
+  }
+
+  const payuStatus = text(body.status);
+  const paymentExtra = {
+    payuStatus,
+    payuPaymentId: text(body.mch_transaction_id ?? body.payuMoneyId ?? body.txnid),
+    payuMode: text(body.mode),
+    payuHashVerified: true,
+  };
+
+  if (payuStatus !== "success") {
+    await failOrder(order, {
+      reason: "PAYMENT_FAILED",
+      message: "Payment was not completed.",
+      extra: paymentExtra,
+    });
+    return { orderId: order.orderId, redirectUrl, processed: false };
+  }
+
+  const claimed = await CreditScoreOrder.findOneAndUpdate(
+    { _id: order._id, status: "pending_payment", reportClaimedAt: null },
+    {
+      $set: {
+        status: "processing",
+        reportClaimedAt: new Date(),
+        paidAt: new Date(),
+        ...paymentExtra,
+      },
+    },
+    { new: true }
+  );
+
+  if (!claimed) {
+    /* Duplicate callback — report pehle hi li ja chuki hai. */
+    return { orderId: order.orderId, redirectUrl, processed: true };
+  }
+
+  await fetchAndSaveReport(claimed);
+
+  return { orderId: order.orderId, redirectUrl, processed: true };
+};
+
+/* Frontend polling response — PII kabhi nahi (sirf order meta + score). */
+const getStatus = async (orderId) => {
+  const id = text(orderId);
+  if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
+
+  const order = await CreditScoreOrder.findOne({ orderId: id }).lean();
+  if (!order) throw notFound("Order not found");
+
+  const base = {
+    success: true,
+    orderId: order.orderId,
+    status: order.status,
+    bureau: order.bureau,
+    amount: order.amount,
+  };
+
+  if (order.status === "ready") {
+    return {
+      ...base,
+      score: order.score ?? null,
+      band: order.band?.label ? { key: order.band.key || "", label: order.band.label } : null,
+      provider: order.provider || bureauConfig(order.bureau)?.provider || "",
+      checkedAt: order.checkedAt || null,
+      reportUrl: null,
+    };
+  }
+
+  if (order.status === "failed") {
+    return {
+      ...base,
+      message: order.failureMessage || "The check could not be completed.",
+    };
+  }
+
+  return base;
+};
+
+module.exports = {
+  BUREAUS,
+  CONSENT_TEXT,
+  resultUrl,
+  listProducts,
+  createOrder,
+  handlePayuCallback,
+  getStatus,
+};
