@@ -5,6 +5,13 @@ const EligibilityOtp = require("./eligibilityOtp.model");
 const EligibilityOtpQuota = require("./eligibilityOtpQuota.model");
 const { resolveProduct } = require("./eligibility.input");
 const sendOTP = require("../../utils/sendOTP");
+const {
+  httpError,
+  makeOtp,
+  otpSecret,
+  hashOtp: sharedHashOtp,
+  matchesHash,
+} = require("../../utils/otp");
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_QUOTA_WINDOW_MS = 10 * 24 * 60 * 60 * 1000;
@@ -16,48 +23,18 @@ const TOKEN_ISSUER = "indexia-finance";
 const TOKEN_AUDIENCE = "eligibility-calculator";
 const LOCAL_OTP_ENVIRONMENTS = ["development", "test"];
 
-const httpError = (statusCode, message) => {
-  const error = new Error(message);
-  error.statusCode = statusCode;
-  return error;
-};
-
 const normalizeIdentity = ({ mobile, email } = {}) => ({
   mobile: String(mobile || "").replace(/\D/g, ""),
   email: String(email || "").trim().toLowerCase(),
 });
 
-const secret = () => {
-  if (!process.env.JWT_SECRET) {
-    throw httpError(503, "Eligibility verification is temporarily unavailable");
-  }
-  return process.env.JWT_SECRET;
-};
-
-const makeOtp = () => {
-  if (process.env.NODE_ENV === "test") {
-    return process.env.STATIC_OTP || "123456";
-  }
-  if (process.env.NODE_ENV === "development" && process.env.STATIC_OTP) {
-    return process.env.STATIC_OTP;
-  }
-  return crypto.randomInt(100000, 1000000).toString();
-};
+const secret = () => otpSecret("Eligibility verification is temporarily unavailable");
 
 const isLocalOtpEnvironment = () =>
   LOCAL_OTP_ENVIRONMENTS.includes(process.env.NODE_ENV);
 
 const hashOtp = (mobile, email, productKey, otp) =>
-  crypto
-    .createHmac("sha256", secret())
-    .update(`${mobile}:${email}:${productKey}:${otp}`)
-    .digest("hex");
-
-const matchesHash = (storedHash, submittedHash) => {
-  const stored = Buffer.from(storedHash, "hex");
-  const submitted = Buffer.from(submittedHash, "hex");
-  return stored.length === submitted.length && crypto.timingSafeEqual(stored, submitted);
-};
+  sharedHashOtp(secret(), [mobile, email, productKey], otp);
 
 const deliverOtp = async (mobile, otp) => {
   if (!isLocalOtpEnvironment()) {

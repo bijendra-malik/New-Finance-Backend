@@ -1,9 +1,15 @@
-const crypto = require("node:crypto");
 const jwt = require("jsonwebtoken");
 
 const EmailOtp = require("./emailOtp.model");
 const sendEmail = require("../../utils/sendEmail");
 const { emailOtpTemplate } = require("../../utils/emailTemplates");
+const {
+  httpError,
+  makeOtp,
+  otpSecret,
+  hashOtp: sharedHashOtp,
+  matchesHash,
+} = require("../../utils/otp");
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
@@ -16,12 +22,6 @@ const TOKEN_ISSUER = "indexia-finance";
 const TOKEN_AUDIENCE = "email-verification";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-const httpError = (statusCode, message) => {
-  const error = new Error(message);
-  error.statusCode = statusCode;
-  return error;
-};
-
 const cooldownError = (seconds) => {
   const error = httpError(429, `Please wait ${seconds}s before requesting another OTP`);
   error.retryAfter = { seconds };
@@ -30,31 +30,9 @@ const cooldownError = (seconds) => {
 
 const normalizeEmail = (email) => String(email || "").trim().toLowerCase();
 
-const secret = () => {
-  if (!process.env.JWT_SECRET) {
-    throw httpError(503, "Email verification is temporarily unavailable");
-  }
-  return process.env.JWT_SECRET;
-};
+const secret = () => otpSecret("Email verification is temporarily unavailable");
 
-const makeOtp = () => {
-  if (process.env.NODE_ENV === "test") {
-    return process.env.STATIC_OTP || "123456";
-  }
-  if (process.env.NODE_ENV === "development" && process.env.STATIC_OTP) {
-    return process.env.STATIC_OTP;
-  }
-  return crypto.randomInt(100000, 1000000).toString();
-};
-
-const hashOtp = (email, otp) =>
-  crypto.createHmac("sha256", secret()).update(`${email}:${otp}`).digest("hex");
-
-const matchesHash = (storedHash, submittedHash) => {
-  const stored = Buffer.from(storedHash, "hex");
-  const submitted = Buffer.from(submittedHash, "hex");
-  return stored.length === submitted.length && crypto.timingSafeEqual(stored, submitted);
-};
+const hashOtp = (email, otp) => sharedHashOtp(secret(), [email], otp);
 
 /* Ek hi email par ek time par ek hi send — double-click se duplicate mail na jaye. */
 const sendsInFlight = new Set();

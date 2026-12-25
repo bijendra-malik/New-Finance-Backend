@@ -1,14 +1,30 @@
 /*
 ==========================================
-OTP helpers — entry (`POST /api/auth/:product`) aur customer status door
-(`POST /api/customer/status`) dono inhi ka use karte hai.
+OTP helpers — sabhi OTP flows ka common hissa.
+Flow-specific rules (model, quota, cooldown, delivery) apne module me rehte hain.
 
-`freshOtp()` testing ke liye `.env` ka `STATIC_OTP` respect karta hai, aur
-`maskMobile()` response me poora mobile number kabhi wapas nahi bhejne deta.
+Do tarah ke OTP flows hain:
+1. Simple flows (entry, customer status, franchise status, admin reset):
+   `freshOtp()` + `maskMobile()`.
+2. Hashed flows (eligibility OTP, website email OTP):
+   `makeOtp()`, `otpSecret()`, `hashOtp()`, `matchesHash()` aur `httpError()`.
+
+`hashOtp(secret, parts, otp)` me `parts` wahi values hain jinse OTP bandha
+jata hai, jaise `[email]` ya `[mobile, email, productKey]`.
 ==========================================
 */
+const crypto = require("node:crypto");
 
-/** 6-digit OTP — `.env` me `STATIC_OTP` ho to wahi (testing ke liye). */
+const httpError = (statusCode, message) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+/*
+Simple flows ka OTP — `.env` me `STATIC_OTP` ho to wahi (testing ke liye).
+Hashed flows ke liye `makeOtp()` use karo.
+*/
 const freshOtp = () =>
   process.env.STATIC_OTP || Math.floor(100000 + Math.random() * 900000).toString();
 
@@ -19,4 +35,45 @@ const maskMobile = (mobile) => {
   return `${value.slice(0, 2)}${"*".repeat(value.length - 4)}${value.slice(-2)}`;
 };
 
-module.exports = { freshOtp, maskMobile };
+/* 6-digit OTP; test/development me `.env` ka `STATIC_OTP` respect karta hai. */
+const makeOtp = () => {
+  if (process.env.NODE_ENV === "test") {
+    return process.env.STATIC_OTP || "123456";
+  }
+  if (process.env.NODE_ENV === "development" && process.env.STATIC_OTP) {
+    return process.env.STATIC_OTP;
+  }
+  return crypto.randomInt(100000, 1000000).toString();
+};
+
+/* JWT_SECRET hi OTP hash ki key hai; missing ho to flow ka apna 503 message. */
+const otpSecret = (unavailableMessage) => {
+  if (!process.env.JWT_SECRET) {
+    throw httpError(503, unavailableMessage);
+  }
+  return process.env.JWT_SECRET;
+};
+
+/* HMAC-SHA256 hex hash: `${parts.join(":")}:${otp}`. */
+const hashOtp = (secret, parts, otp) =>
+  crypto
+    .createHmac("sha256", secret)
+    .update(`${parts.join(":")}:${otp}`)
+    .digest("hex");
+
+/* Timing-safe compare, dono hex hashes ke liye. */
+const matchesHash = (storedHash, submittedHash) => {
+  const stored = Buffer.from(storedHash, "hex");
+  const submitted = Buffer.from(submittedHash, "hex");
+  return stored.length === submitted.length && crypto.timingSafeEqual(stored, submitted);
+};
+
+module.exports = {
+  freshOtp,
+  maskMobile,
+  httpError,
+  makeOtp,
+  otpSecret,
+  hashOtp,
+  matchesHash,
+};
