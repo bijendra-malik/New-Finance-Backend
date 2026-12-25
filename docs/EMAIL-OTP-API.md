@@ -15,6 +15,8 @@ Common response shape:
 { "success": true, "message": "..." }
 ```
 
+> **TEMP (abhi):** Server par SMTP ports blocked hain, isliye email OTP abhi mail par nahi jata. Number OTP ki tarah OTP static hai: `.env` ka `STATIC_OTP` (abhi `123456`). Non-production me OTP server console me log hota hai. Frontend flow wahi hai: `/send` call karo, phir static OTP se `/verify`.
+
 ---
 
 ## 1. OTP bhejo

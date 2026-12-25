@@ -2,12 +2,12 @@ jest.mock("../src/modules/emailOtp/emailOtp.model", () => ({
   findOne: jest.fn(),
   findOneAndUpdate: jest.fn(),
 }));
-jest.mock("../src/utils/sendEmail", () => jest.fn());
+jest.mock("../src/utils/sendEmailOtp", () => jest.fn());
 
 const crypto = require("node:crypto");
 const jwt = require("jsonwebtoken");
 const EmailOtp = require("../src/modules/emailOtp/emailOtp.model");
-const sendEmail = require("../src/utils/sendEmail");
+const sendEmailOtp = require("../src/utils/sendEmailOtp");
 const { requestOtp, verifyOtp } = require("../src/modules/emailOtp/emailOtp.service");
 
 const EMAIL = "applicant@example.com";
@@ -25,23 +25,17 @@ describe("email OTP service", () => {
     process.env.NODE_ENV = "test";
     process.env.JWT_SECRET = "email-otp-test-secret";
     process.env.STATIC_OTP = OTP;
-    sendEmail.mockResolvedValue({ sent: true });
+    sendEmailOtp.mockResolvedValue(true);
     EmailOtp.findOne.mockResolvedValue(null);
     EmailOtp.findOneAndUpdate.mockResolvedValue({});
   });
 
   describe("requestOtp", () => {
-    it("mails the OTP and stores only its hash", async () => {
+    it("uses the static OTP, hands it to delivery and stores only its hash", async () => {
       const result = await requestOtp({ email: " Applicant@Example.com " });
 
       expect(result).toEqual({ expiresInSeconds: 300, resendAfterSeconds: 60 });
-      expect(sendEmail).toHaveBeenCalledWith(
-        expect.objectContaining({
-          to: EMAIL,
-          html: expect.stringContaining(OTP),
-          text: expect.stringContaining(OTP),
-        }),
-      );
+      expect(sendEmailOtp).toHaveBeenCalledWith(EMAIL, OTP);
 
       const [filter, update] = EmailOtp.findOneAndUpdate.mock.calls[0];
       expect(filter).toEqual({ email: EMAIL });
@@ -58,7 +52,7 @@ describe("email OTP service", () => {
         statusCode: 400,
         message: "Enter a valid email address",
       });
-      expect(sendEmail).not.toHaveBeenCalled();
+      expect(sendEmailOtp).not.toHaveBeenCalled();
     });
 
     it("enforces the 60 second resend cooldown", async () => {
@@ -71,7 +65,7 @@ describe("email OTP service", () => {
         statusCode: 429,
         message: expect.stringContaining("Please wait"),
       });
-      expect(sendEmail).not.toHaveBeenCalled();
+      expect(sendEmailOtp).not.toHaveBeenCalled();
     });
 
     it("allows a resend after the cooldown", async () => {
@@ -83,7 +77,7 @@ describe("email OTP service", () => {
       await expect(requestOtp({ email: EMAIL })).resolves.toMatchObject({
         expiresInSeconds: 300,
       });
-      expect(sendEmail).toHaveBeenCalledTimes(1);
+      expect(sendEmailOtp).toHaveBeenCalledTimes(1);
     });
 
     it("blocks more than 5 OTP sends per email per hour", async () => {
@@ -100,11 +94,11 @@ describe("email OTP service", () => {
         message: "Too many OTP requests for this email. Please try again later.",
         retryAfter: { seconds: expect.any(Number) },
       });
-      expect(sendEmail).not.toHaveBeenCalled();
+      expect(sendEmailOtp).not.toHaveBeenCalled();
     });
 
-    it("returns 503 and saves nothing when the mail fails", async () => {
-      sendEmail.mockResolvedValue({ sent: false, error: "connect ETIMEDOUT" });
+    it("returns 503 and saves nothing when delivery fails", async () => {
+      sendEmailOtp.mockResolvedValue(false);
 
       await expect(requestOtp({ email: EMAIL })).rejects.toMatchObject({
         statusCode: 503,
@@ -114,9 +108,9 @@ describe("email OTP service", () => {
     });
 
     it("rejects a parallel send for the same email while one is in flight", async () => {
-      let finishMail;
-      sendEmail.mockImplementation(
-        () => new Promise((resolve) => { finishMail = resolve; }),
+      let finishDelivery;
+      sendEmailOtp.mockImplementation(
+        () => new Promise((resolve) => { finishDelivery = resolve; }),
       );
 
       const first = requestOtp({ email: EMAIL });
@@ -125,9 +119,9 @@ describe("email OTP service", () => {
         message: expect.stringContaining("Please wait"),
       });
 
-      finishMail({ sent: true });
+      finishDelivery(true);
       await expect(first).resolves.toMatchObject({ expiresInSeconds: 300 });
-      expect(sendEmail).toHaveBeenCalledTimes(1);
+      expect(sendEmailOtp).toHaveBeenCalledTimes(1);
     });
   });
 

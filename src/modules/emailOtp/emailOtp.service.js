@@ -1,11 +1,10 @@
 const jwt = require("jsonwebtoken");
 
 const EmailOtp = require("./emailOtp.model");
-const sendEmail = require("../../utils/sendEmail");
-const { emailOtpTemplate } = require("../../utils/emailTemplates");
+const sendEmailOtp = require("../../utils/sendEmailOtp");
 const {
   httpError,
-  makeOtp,
+  freshOtp,
   otpSecret,
   hashOtp: sharedHashOtp,
   matchesHash,
@@ -74,16 +73,11 @@ const requestOtp = async ({ email: emailInput } = {}) => {
       throw error;
     }
 
-    const otp = makeOtp();
+    const otp = freshOtp();
     const otpHash = hashOtp(email, otp);
 
-    /* Mail pehle bhejo — fail ho to OTP save nahi hota, user turant retry kar sakta hai. */
-    const { sent } = await sendEmail({
-      to: email,
-      subject: "Your Indexia Finance verification code",
-      html: emailOtpTemplate({ otp, minutes: OTP_TTL_MS / 60000 }),
-      text: `Your Indexia Finance verification code is ${otp}. It expires in ${OTP_TTL_MS / 60000} minutes.`,
-    });
+    /* TEMP: SMTP blocked hone tak mail nahi jati — number OTP (sendOTP) ki tarah dummy delivery. */
+    const sent = await sendEmailOtp(email, otp);
     if (!sent) throw httpError(503, "Unable to send OTP. Please try again later.");
 
     const saveOtp = () =>
