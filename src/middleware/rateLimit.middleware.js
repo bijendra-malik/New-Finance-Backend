@@ -113,6 +113,33 @@ const eligibilityLimiter = rateLimit({
   },
 });
 
+/*
+Website email OTP — mail send hoti hai, isliye tight: ek IP se 15 minute me 5
+OTP requests. Verify attempts 10 minute me 10 (OTP 5 attempts par mar jata hai,
+phir naya OTP mangna padta hai).
+*/
+const emailOtpSendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many OTP requests. Please try again later.",
+  },
+});
+
+const emailOtpVerifyLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many OTP attempts. Please try again later.",
+  },
+});
+
 const eligibilityOtpVerifyLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 10,
@@ -159,6 +186,8 @@ module.exports = {
   captchaLimiter,
   eligibilityLimiter,
   eligibilityOtpVerifyLimiter,
+  emailOtpSendLimiter,
+  emailOtpVerifyLimiter,
   careerLimiter,
   careerApplicationLimiter,
 };

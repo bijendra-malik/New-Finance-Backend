@@ -120,6 +120,12 @@ Admin panel /api/admin/careers se manage karta hai.
 */
 app.use("/api/careers", require("./modules/careers/career.routes"));
 
+/*
+Website email OTP (public) — POST /api/otp/email/send aur /verify.
+OTP mail Hostinger SMTP se jati hai, isliye Render free par /send 503 dega.
+*/
+app.use("/api/otp", require("./modules/emailOtp/emailOtp.routes"));
+
 app.use("/api/masters", require("./modules/masters/master.routes"));
 app.use("/api/employment-types", require("./modules/masters/employmentType.routes"));
 
