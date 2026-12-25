@@ -166,14 +166,6 @@ const fetchCibil = async ({ firstName, lastName, mobileNumber, remark }) => {
     readScore(scoreNode?.riskScore) ??
     readScore(findDeepValue(asset ?? data, ["riskScore", "risk_score"]));
 
-  if (score == null && !asset && NO_HIT_PATTERN.test(JSON.stringify(json ?? {}))) {
-    throw new CreditReportError("No credit record found for this mobile number.", {
-      code: "NO_CREDIT_RECORD",
-      noHit: true,
-      statusCode: 422,
-    });
-  }
-
   return {
     hit: true,
     score,
@@ -194,7 +186,6 @@ const fetchCrif = async ({ name, mobile, consent, remark }) => {
     name,
     mobile,
     consent: consent === true,
-    ...(remark ? { remark } : {}),
   });
 
   const ok = status >= 200 && status < 300;

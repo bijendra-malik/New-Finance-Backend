@@ -260,7 +260,7 @@ const handlePayuCallback = async (body = {}) => {
   const payuStatus = text(body.status);
   const paymentExtra = {
     payuStatus,
-    payuPaymentId: text(body.mch_transaction_id ?? body.payuMoneyId ?? body.txnid),
+    payuPaymentId: text(body.mihpayid ?? body.mch_transaction_id ?? body.payuMoneyId ?? body.txnid),
     payuMode: text(body.mode),
     payuHashVerified: true,
   };
@@ -292,7 +292,13 @@ const handlePayuCallback = async (body = {}) => {
     return { orderId: order.orderId, redirectUrl, processed: true };
   }
 
-  await fetchAndSaveReport(claimed);
+  /* Report fetch blocking nahi karta — frontend status poll karta hai.
+     Claim ke baad background me chalao, callback turant redirect de. */
+  setImmediate(() => {
+    fetchAndSaveReport(claimed).catch((error) =>
+      logger.error(`Background report fetch crashed for ${claimed.orderId}: ${error.message}`, error)
+    );
+  });
 
   return { orderId: order.orderId, redirectUrl, processed: true };
 };
