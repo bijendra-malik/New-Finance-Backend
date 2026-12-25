@@ -31,7 +31,8 @@ describe("email OTP service", () => {
   });
 
   describe("requestOtp", () => {
-    it("uses the static OTP, hands it to delivery and stores only its hash", async () => {
+    it("uses the static OTP (default 123456), hands it to delivery and stores only its hash", async () => {
+      delete process.env.STATIC_OTP;
       const result = await requestOtp({ email: " Applicant@Example.com " });
 
       expect(result).toEqual({ expiresInSeconds: 300, resendAfterSeconds: 60 });

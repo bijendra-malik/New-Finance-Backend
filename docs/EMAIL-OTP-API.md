@@ -15,7 +15,7 @@ Common response shape:
 { "success": true, "message": "..." }
 ```
 
-> **TEMP (abhi):** Server par SMTP ports blocked hain, isliye email OTP abhi mail par nahi jata. Number OTP ki tarah OTP static hai: `.env` ka `STATIC_OTP` (abhi `123456`). Non-production me OTP server console me log hota hai. Frontend flow wahi hai: `/send` call karo, phir static OTP se `/verify`.
+> **TEMP (abhi):** Email OTP mail abhi nahi jati (SMTP ports Render free par blocked hain). OTP static hai: `.env` ka `STATIC_OTP`, na ho to `123456` — har environment me. Non-production me OTP server console me log hota hai. Frontend flow wahi hai: `/send` call karo, phir static OTP se `/verify`.
 
 ---
 
@@ -119,7 +119,7 @@ Error response:
 - Verify attempts: 10 minute me max 10 per IP.
 - OTP DB me plain text me save nahi hota (HMAC-SHA256 hash).
 - Mail fail ho to OTP save nahi hota, user turant dobara try kar sakta hai.
-- Local dev/test me `STATIC_OTP` set ho to wahi OTP use hota hai.
+- Abhi OTP static hai: `STATIC_OTP` (default `123456`), dev aur production dono me.
 
 ---
 
@@ -143,12 +143,15 @@ curl -X POST https://<host>/api/otp/email/send \
 
 ---
 
-## 6. Deployment note
+## 6. Deployment note (TEMP)
 
-Mail Hostinger SMTP (`smtp.hostinger.com`, port 465) se jati hai, nodemailer ke through.
+Abhi email OTP mail nahi jati. `src/utils/sendEmailOtp.js` dummy delivery hai (number OTP ke `sendOTP.js` jaisa), isliye Render free par bhi `/send` 200 dega.
 
-- **Render free:** outbound ports 25, 465, 587 blocked hain. Isliye `/api/otp/email/send` `503` dega. Request fail hone me lagbhag 60 second lag sakte hain (3 attempts).
-- **Render paid ya VPS:** port 465 khulta hai, mail chali jati hai. `/send` tab 200 dega.
+Mail wapas chalu karte waqt:
+
+- `sendEmailOtp.js` me real `sendEmail(...)` call karo aur `emailOtp.service.js` me OTP wapas `makeOtp()` par le jao.
+- Mail Hostinger SMTP (`smtp.hostinger.com`, port 465) se jati hai, nodemailer ke through.
+- **Render free:** outbound ports 25, 465, 587 blocked hain, mail nahi jayegi. **Render paid ya VPS** chahiye.
 
 Env vars: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `JWT_SECRET`.
 

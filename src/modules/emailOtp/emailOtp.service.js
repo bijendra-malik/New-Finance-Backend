@@ -4,7 +4,6 @@ const EmailOtp = require("./emailOtp.model");
 const sendEmailOtp = require("../../utils/sendEmailOtp");
 const {
   httpError,
-  freshOtp,
   otpSecret,
   hashOtp: sharedHashOtp,
   matchesHash,
@@ -73,7 +72,8 @@ const requestOtp = async ({ email: emailInput } = {}) => {
       throw error;
     }
 
-    const otp = freshOtp();
+    /* TEMP: mail band hai — OTP static (STATIC_OTP ya default 123456), har env me. */
+    const otp = process.env.STATIC_OTP || "123456";
     const otpHash = hashOtp(email, otp);
 
     /* TEMP: SMTP blocked hone tak mail nahi jati — number OTP (sendOTP) ki tarah dummy delivery. */
