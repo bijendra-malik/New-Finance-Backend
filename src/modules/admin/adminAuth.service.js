@@ -150,7 +150,12 @@ const requestPasswordReset = async (email) => {
     expiresAt: new Date(Date.now() + OTP_EXPIRE_MINUTES * 60 * 1000),
   });
 
-  await sendEmail({
+  /*
+  Mail background queue me jati hai — SMTP slow ya band ho to bhi forgot-password
+  ka response wait nahi karta. sendEmail khud retry karta hai aur error nahi throw
+  karta, isliye yahan await ki zaroorat nahi.
+  */
+  sendEmail({
     to: cleanEmail,
     subject: "Indexia Finance Admin — Password Reset OTP",
     html: otpEmailTemplate({ otp, minutes: OTP_EXPIRE_MINUTES }),
