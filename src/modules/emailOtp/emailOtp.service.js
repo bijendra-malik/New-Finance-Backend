@@ -22,6 +22,12 @@ const httpError = (statusCode, message) => {
   return error;
 };
 
+const cooldownError = (seconds) => {
+  const error = httpError(429, `Please wait ${seconds}s before requesting another OTP`);
+  error.retryAfter = { seconds };
+  return error;
+};
+
 const normalizeEmail = (email) => String(email || "").trim().toLowerCase();
 
 const secret = () => {
@@ -50,80 +56,89 @@ const matchesHash = (storedHash, submittedHash) => {
   return stored.length === submitted.length && crypto.timingSafeEqual(stored, submitted);
 };
 
+/* Ek hi email par ek time par ek hi send — double-click se duplicate mail na jaye. */
+const sendsInFlight = new Set();
+
 const requestOtp = async ({ email: emailInput } = {}) => {
   const email = normalizeEmail(emailInput);
   if (!EMAIL_PATTERN.test(email)) throw httpError(400, "Enter a valid email address");
 
-  const now = new Date();
-  const existing = await EmailOtp.findOne({ email });
-
-  if (existing?.requestedAt) {
-    const elapsedMs = now.getTime() - new Date(existing.requestedAt).getTime();
-    if (elapsedMs >= 0 && elapsedMs < RESEND_COOLDOWN_MS) {
-      const waitSeconds = Math.ceil((RESEND_COOLDOWN_MS - elapsedMs) / 1000);
-      const error = httpError(429, `Please wait ${waitSeconds}s before requesting another OTP`);
-      error.retryAfter = { seconds: waitSeconds };
-      throw error;
-    }
+  if (sendsInFlight.has(email)) {
+    throw cooldownError(RESEND_COOLDOWN_MS / 1000);
   }
-
-  const cutoff = now.getTime() - QUOTA_WINDOW_MS;
-  const recentSends = (existing?.sends || [])
-    .map((sentAt) => new Date(sentAt).getTime())
-    .filter((sentAt) => sentAt > cutoff);
-  if (recentSends.length >= MAX_SENDS_PER_HOUR) {
-    const retryAt = new Date(Math.min(...recentSends) + QUOTA_WINDOW_MS);
-    const error = httpError(
-      429,
-      "Too many OTP requests for this email. Please try again later.",
-    );
-    error.retryAfter = {
-      seconds: Math.max(1, Math.ceil((retryAt.getTime() - now.getTime()) / 1000)),
-      availableAt: retryAt.toISOString(),
-    };
-    throw error;
-  }
-
-  const otp = makeOtp();
-  const otpHash = hashOtp(email, otp);
-
-  /* Mail pehle bhejo — fail ho to OTP save nahi hota, user turant retry kar sakta hai. */
-  const { sent } = await sendEmail({
-    to: email,
-    subject: "Your Indexia Finance verification code",
-    html: emailOtpTemplate({ otp, minutes: OTP_TTL_MS / 60000 }),
-    text: `Your Indexia Finance verification code is ${otp}. It expires in ${OTP_TTL_MS / 60000} minutes.`,
-  });
-  if (!sent) throw httpError(503, "Unable to send OTP. Please try again later.");
-
-  const saveOtp = () =>
-    EmailOtp.findOneAndUpdate(
-      { email },
-      {
-        $set: {
-          otpHash,
-          attempts: 0,
-          requestedAt: now,
-          expiresAt: new Date(now.getTime() + OTP_TTL_MS),
-          consumedAt: null,
-          expireAt: new Date(now.getTime() + DOC_RETENTION_MS),
-        },
-        $push: { sends: { $each: [now], $slice: -MAX_SENDS_PER_HOUR * 2 } },
-      },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
-    );
+  sendsInFlight.add(email);
 
   try {
-    await saveOtp();
-  } catch (error) {
-    if (error.code !== 11000) throw error;
-    await saveOtp();
-  }
+    const now = new Date();
+    const existing = await EmailOtp.findOne({ email });
 
-  return {
-    expiresInSeconds: OTP_TTL_MS / 1000,
-    resendAfterSeconds: RESEND_COOLDOWN_MS / 1000,
-  };
+    if (existing?.requestedAt) {
+      const elapsedMs = now.getTime() - new Date(existing.requestedAt).getTime();
+      if (elapsedMs < RESEND_COOLDOWN_MS) {
+        throw cooldownError(Math.ceil((RESEND_COOLDOWN_MS - elapsedMs) / 1000));
+      }
+    }
+
+    const cutoff = now.getTime() - QUOTA_WINDOW_MS;
+    const recentSends = (existing?.sends || [])
+      .map((sentAt) => new Date(sentAt).getTime())
+      .filter((sentAt) => sentAt > cutoff);
+    if (recentSends.length >= MAX_SENDS_PER_HOUR) {
+      const retryAt = new Date(Math.min(...recentSends) + QUOTA_WINDOW_MS);
+      const error = httpError(
+        429,
+        "Too many OTP requests for this email. Please try again later.",
+      );
+      error.retryAfter = {
+        seconds: Math.max(1, Math.ceil((retryAt.getTime() - now.getTime()) / 1000)),
+        availableAt: retryAt.toISOString(),
+      };
+      throw error;
+    }
+
+    const otp = makeOtp();
+    const otpHash = hashOtp(email, otp);
+
+    /* Mail pehle bhejo — fail ho to OTP save nahi hota, user turant retry kar sakta hai. */
+    const { sent } = await sendEmail({
+      to: email,
+      subject: "Your Indexia Finance verification code",
+      html: emailOtpTemplate({ otp, minutes: OTP_TTL_MS / 60000 }),
+      text: `Your Indexia Finance verification code is ${otp}. It expires in ${OTP_TTL_MS / 60000} minutes.`,
+    });
+    if (!sent) throw httpError(503, "Unable to send OTP. Please try again later.");
+
+    const saveOtp = () =>
+      EmailOtp.findOneAndUpdate(
+        { email },
+        {
+          $set: {
+            otpHash,
+            attempts: 0,
+            requestedAt: now,
+            expiresAt: new Date(now.getTime() + OTP_TTL_MS),
+            consumedAt: null,
+            expireAt: new Date(now.getTime() + DOC_RETENTION_MS),
+          },
+          $push: { sends: { $each: [now], $slice: -MAX_SENDS_PER_HOUR } },
+        },
+        { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      );
+
+    try {
+      await saveOtp();
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      await saveOtp();
+    }
+
+    return {
+      expiresInSeconds: OTP_TTL_MS / 1000,
+      resendAfterSeconds: RESEND_COOLDOWN_MS / 1000,
+    };
+  } finally {
+    sendsInFlight.delete(email);
+  }
 };
 
 const verifyOtp = async ({ email: emailInput, otp: otpInput } = {}) => {

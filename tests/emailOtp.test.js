@@ -112,6 +112,23 @@ describe("email OTP service", () => {
       });
       expect(EmailOtp.findOneAndUpdate).not.toHaveBeenCalled();
     });
+
+    it("rejects a parallel send for the same email while one is in flight", async () => {
+      let finishMail;
+      sendEmail.mockImplementation(
+        () => new Promise((resolve) => { finishMail = resolve; }),
+      );
+
+      const first = requestOtp({ email: EMAIL });
+      await expect(requestOtp({ email: EMAIL })).rejects.toMatchObject({
+        statusCode: 429,
+        message: expect.stringContaining("Please wait"),
+      });
+
+      finishMail({ sent: true });
+      await expect(first).resolves.toMatchObject({ expiresInSeconds: 300 });
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("verifyOtp", () => {
