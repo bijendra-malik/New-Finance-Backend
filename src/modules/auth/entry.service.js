@@ -14,7 +14,7 @@ const {
   createApplicationCooldownError,
 } = require("../loans/shared/loanApplicationCooldown");
 const { USER_ROLE, FRANCHISE_STATUS } = require("../../constants/roles");
-const { creditStatus } = require("../customer/credit.service");
+const { assertVerificationProof } = require("../kyc/panVerification.service");
 
 /*
 ==========================================
@@ -353,7 +353,6 @@ const buildResponse = ({ role, account, product }) => {
   }
 
   const config = LOAN_PRODUCTS[product];
-  const credit = creditStatus(account);
 
   return {
     idType: "customer",
@@ -361,7 +360,6 @@ const buildResponse = ({ role, account, product }) => {
     product,
     loanType: config ? config.loanType : "",
     nextStep: "loan-apply",
-    credit,
     user: {
       _id: account._id,
       customerId: account.customerId,
@@ -402,6 +400,15 @@ const startEntry = async ({
   }
 
   const details = buildPendingDetails(body);
+
+  if (!isFranchise && !franchiseCustomer) {
+    assertVerificationProof({
+      token: unwrap(body).panVerificationToken,
+      name: details.name,
+      panNumber: details.panNumber,
+      dob: details.dob,
+    });
+  }
 
   if (!isFranchise && !franchiseCustomer) {
     const existingCustomer = await User.findOne({
@@ -662,7 +669,6 @@ const verifyLogin = async ({ mobile, otp, product } = {}) => {
     account,
     product: selectedProduct,
   });
-  delete payload.credit;
 
   return { token: generateToken(account, { login: true }), ...payload };
 };

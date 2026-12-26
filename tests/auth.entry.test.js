@@ -38,6 +38,15 @@ jest.mock("../src/modules/auth/otp.model", () => ({
   create: jest.fn().mockResolvedValue({}),
   deleteMany: jest.fn().mockResolvedValue({ deletedCount: 1 }),
 }));
+jest.mock("../src/modules/kyc/panVerification.service", () => ({
+  assertVerificationProof: jest.fn(({ token }) => {
+    if (!token) {
+      const error = new Error("PAN verification is required");
+      error.statusCode = 400;
+      throw error;
+    }
+  }),
+}));
 jest.mock("../src/utils/sendOTP", () => jest.fn());
 jest.mock("../src/utils/generateToken", () => jest.fn(() => "test-token"));
 jest.mock("../src/modules/franchise/franchisePlan.service", () => ({}));
@@ -71,6 +80,7 @@ describe("customer auth entry for existing applications", () => {
     mobile: "9876543210",
     dob: "1995-05-15",
     panNumber: "ABCDE1234F",
+    panVerificationToken: "valid-pan-proof",
   };
 
   it("directs a customer with a registered mobile to login instead of creating an entry OTP", async () => {
@@ -111,6 +121,19 @@ describe("customer auth entry for existing applications", () => {
     expect(result.product).toBe("projectLoan");
     expect(hasRecentApplication).not.toHaveBeenCalled();
     expect(sendOTP).toHaveBeenCalledWith("9876543210", expect.any(String));
+  });
+
+  it("does not create or send an OTP when the direct customer entry has no PAN proof", async () => {
+    await expect(
+      startEntry({
+        role: USER_ROLE.CUSTOMER,
+        product: "projectLoan",
+        body: { ...entryBody, panVerificationToken: "" },
+      })
+    ).rejects.toMatchObject({ statusCode: 400, message: "PAN verification is required" });
+
+    expect(OTP.create).not.toHaveBeenCalled();
+    expect(sendOTP).not.toHaveBeenCalled();
   });
 
   it("keeps franchise location fields in the pending OTP details", async () => {
@@ -248,7 +271,7 @@ describe("verifyEntry", () => {
     );
     expect(result.token).toBe("test-token");
     expect(result.nextStep).toBe("loan-apply");
-    expect(result.credit.eligible).toBe(false);
+    expect(result).not.toHaveProperty("credit");
     expect(OTP.deleteMany).not.toHaveBeenCalled();
   });
 
@@ -286,6 +309,7 @@ describe("verifyEntry", () => {
 
     expect(firstResult.customerId).toBe(secondResult.customerId);
     expect(secondResult.token).toBe("test-token");
+    expect(secondResult).not.toHaveProperty("credit");
     expect(User).toHaveBeenCalledTimes(1);
     expect(account.save).toHaveBeenCalledTimes(1);
     expect(otpData.save).toHaveBeenCalledTimes(1);

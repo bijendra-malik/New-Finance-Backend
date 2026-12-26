@@ -60,7 +60,14 @@ const entryFieldRules = [
 ];
 
 /** Step 1 — customer ka entry form. */
-const entryValidator = [...entryFieldRules, handleValidationErrors];
+const entryValidator = [
+  ...entryFieldRules,
+  body("panVerificationToken")
+    .trim()
+    .notEmpty()
+    .withMessage("Verify your PAN before continuing"),
+  handleValidationErrors,
+];
 
 /** Customer login — sirf registered mobile number chahiye. */
 const loginRequestValidator = [mobile(), handleValidationErrors];
