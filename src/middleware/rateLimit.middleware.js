@@ -204,6 +204,18 @@ const creditScoreStatusLimiter = rateLimit({
   },
 });
 
+// PAN verification calls a paid identity provider, so keep this public route tight.
+const panVerificationLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many PAN verification attempts. Please try again later.",
+  },
+});
+
 module.exports = {
   otpRequestLimiter,
   otpVerifyLimiter,
@@ -219,4 +231,5 @@ module.exports = {
   careerApplicationLimiter,
   creditScoreOrderLimiter,
   creditScoreStatusLimiter,
+  panVerificationLimiter,
 };
