@@ -71,9 +71,6 @@ const priceFor = (config) => {
   return Number.isFinite(configured) && configured > 0 ? configured : config.defaultPrice;
 };
 
-const defaultEmail = () =>
-  String(process.env.CREDIT_SCORE_EMAIL || "care@indexiafinance.com").trim();
-
 const websiteBase = () =>
   String(process.env.FRONTEND_URL || "")
     .split(",")[0]
@@ -101,7 +98,7 @@ const validateOrderInput = (body = {}) => {
   const mobile = text(body.mobile ?? body.mobileNumber).replace(/\D/g, "");
   const bureauKey = text(body.bureau).toLowerCase() || "cibil";
   const consent = body.consent === true;
-  const email = text(body.email).toLowerCase() || defaultEmail();
+  const email = text(body.email).toLowerCase();
 
   const errors = [];
   if (!NAME_PATTERN.test(firstName)) errors.push("Enter a valid first name");
@@ -109,7 +106,7 @@ const validateOrderInput = (body = {}) => {
   if (!MOBILE_PATTERN.test(mobile)) errors.push("Enter a valid 10-digit mobile number");
   if (!bureauConfig(bureauKey)) errors.push("Select a valid credit bureau (cibil or crif)");
   if (!consent) errors.push("Consent is required to fetch your credit report");
-  if (email && !isValidEmail(email)) errors.push("Enter a valid email address");
+  if (!isValidEmail(email)) errors.push("Enter a valid email address");
 
   if (errors.length) throw badRequest(errors.join(", "));
 

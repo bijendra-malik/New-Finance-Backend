@@ -32,7 +32,7 @@ const creditScoreOrderSchema = new mongoose.Schema(
     firstName: { type: String, required: true, trim: true, maxlength: 60 },
     lastName: { type: String, required: true, trim: true, maxlength: 60 },
     mobile: { type: String, required: true, trim: true, maxlength: 15 },
-    email: { type: String, default: "", trim: true, lowercase: true, maxlength: 160 },
+    email: { type: String, required: true, trim: true, lowercase: true, maxlength: 160 },
 
     amount: { type: Number, required: true, min: 0 },
 

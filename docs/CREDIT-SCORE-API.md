@@ -19,7 +19,7 @@ CORS: backend `FRONTEND_URL` me website origin hona chahiye (`https://indexia-fi
 | Bureau | Price | Default |
 |---|---|---|
 | CIBIL (`cibil`) | **₹99** | `CREDIT_SCORE_PRICE_CIBIL` |
-| CRIF (`crif`) | **₹59** | `CREDIT_SCORE_PRICE_CRIF` |
+| CRIF (`crif`) | **₹49** | `CREDIT_SCORE_PRICE_CRIF` |
 
 Price backend env se aata hai. Badalna ho to env change karo — frontend ko `GET /products` se naya price mil jayega.
 
@@ -28,8 +28,8 @@ Price backend env se aata hai. Badalna ho to env change karo — frontend ko `GE
 ## 1) Flow (frontend ke liye)
 
 ```text
-1. GET  /products                      → CIBIL ₹99 / CRIF ₹59
-2. User form bhare: First name, Last name, Mobile, Consent ✔, Bureau
+1. GET  /products                      → CIBIL ₹99 / CRIF ₹49
+2. User form bhare: First name, Last name, Mobile, Email, Consent ✔, Bureau
 3. POST /order                         → { orderId, amount, payuAction, payuParams }
 4. Website hidden HTML form POST kare payuAction par (payuParams ke saath)
    → browser PayU checkout par chala jata hai (UPI / card / netbanking)
@@ -71,7 +71,7 @@ curl -s https://new-finance-back.onrender.com/api/credit-score/products
 ```bash
 curl -s -X POST https://new-finance-back.onrender.com/api/credit-score/order \
   -H 'Content-Type: application/json' \
-  -d '{"firstName":"Amit","lastName":"Grover","mobile":"9876543210","bureau":"cibil","consent":true}'
+  -d '{"firstName":"Amit","lastName":"Grover","mobile":"9876543210","email":"amit@example.com","bureau":"cibil","consent":true}'
 ```
 
 Body:
@@ -83,7 +83,7 @@ Body:
 | `mobile` | string | yes | 10 digit, `6-9` se shuru |
 | `bureau` | string | no | `cibil` (default) ya `crif` |
 | `consent` | boolean | yes | `true` hi chalega |
-| `email` | string | no | optional; na ho to backend `CREDIT_SCORE_EMAIL` use karta hai (PayU ko email chahiye) |
+| `email` | string | yes | customer ka valid email; isi email ko PayU checkout aur order record me use kiya jata hai |
 
 **201:**
 ```json
@@ -98,7 +98,7 @@ Body:
     "amount": "99.00",
     "productinfo": "Credit Score Report - CIBIL",
     "firstname": "Amit",
-    "email": "care@indexiafinance.com",
+    "email": "amit@example.com",
     "phone": "9876543210",
     "surl": "https://new-finance-back.onrender.com/api/credit-score/payu/callback",
     "furl": "https://new-finance-back.onrender.com/api/credit-score/payu/callback",
@@ -213,15 +213,16 @@ TOTAL_EKYC_BASE_URL=https://live.totalekyc.com
 TOTAL_EKYC_TOKEN=...
 CREDIT_SCORE_REPORT_TIMEOUT_MS=15000
 
-# Price + email
+# Price
 CREDIT_SCORE_PRICE_CIBIL=99
 CREDIT_SCORE_PRICE_CRIF=59
-CREDIT_SCORE_EMAIL=care@indexiafinance.com     # PayU ko email chahiye (form me email na ho to ye)
 
 # Already used by app
 FRONTEND_URL=https://indexia-finance-web.vercel.app
 BACKEND_URL=https://new-finance-back.onrender.com   # ya Render ka RENDER_EXTERNAL_URL auto milta hai
 ```
+
+PayU hosted checkout me `email` customer input ke roop me required hai. `CREDIT_SCORE_EMAIL` fallback use nahi hota. PayU CLI ke Client ID/Client Secret, `PAYU_KEY`/`PAYU_SALT` se alag hain; is checkout flow me CLI credentials nahi lagte.
 
 SURL/FURL **public HTTPS** hona chahiye (localhost par PayU callback nahi aayega). Local testing ke liye ngrok/cloudflared use karo aur `PAYU_SURL` set karo.
 
