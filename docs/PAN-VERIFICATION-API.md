@@ -8,7 +8,7 @@ defaults to `https://live.totalekyc.com` and can be set for another environment.
 ## Flow
 
 1. Ask the applicant for consent to verify their PAN with the verification provider.
-2. Call `POST /api/kyc/pan/verify` with the entered name and PAN.
+2. Call `POST /api/kyc/pan/verify` with the entered name, PAN, date of birth, and consent.
 3. Continue only when `verified` is `true`; keep the returned
    `verificationToken` in memory for the next registration request.
 4. Include that token as `panVerificationToken` in `POST /api/auth/:product`.

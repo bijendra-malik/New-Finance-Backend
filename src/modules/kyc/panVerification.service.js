@@ -223,7 +223,5 @@ const verifyPan = async ({ name, panNumber, dob }) => {
 
 module.exports = {
   assertVerificationProof,
-  normalizeName,
-  normalizeDob,
   verifyPan,
 };
