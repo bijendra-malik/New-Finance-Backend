@@ -131,7 +131,7 @@ Report call:
 | Bureau | Endpoint (Total eKYC) | Body | Score path |
 |---|---|---|---|
 | CIBIL | `/api/credit-report/individual/cibil/v2/combine` | `firstName`, `middleName`, `lastName`, `mobileNumber`, `remark` | `data.cibilData…Borrower.CreditScore.riskScore` |
-| CRIF | `/api/credit-report/individual/crif-pdf/v2` | `name`, `mobile`, `consent: true` | `data.credit_report.SCORES.SCORE["SCORE-VALUE"]` |
+| CRIF | `/api/credit-report/individual/crif/v2/combine` | `name`, `mobile`, `remark` | Provider response sample needed to confirm score field |
 
 - Header: `Authorization: Bearer <TOTAL_EKYC_TOKEN>` (backend env).
 - Ek order par **ek hi** report call (atomic claim) — duplicate callback par dobara nahi.
@@ -208,7 +208,7 @@ PAYU_ENV=test                                  # test | prod (prod → secure.pa
 # PAYU_SURL=                                   # optional; default: BACKEND_URL/RENDER_EXTERNAL_URL + /api/credit-score/payu/callback
 # PAYU_FURL=                                   # optional; default = SURL
 
-# Total eKYC (FinB) — credit report
+# Total eKYC (FinB) — PAN verification and credit reports use the same credentials
 TOTAL_EKYC_BASE_URL=https://live.totalekyc.com
 TOTAL_EKYC_TOKEN=...
 CREDIT_SCORE_REPORT_TIMEOUT_MS=15000

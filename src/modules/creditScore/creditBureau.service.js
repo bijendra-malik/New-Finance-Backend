@@ -5,8 +5,8 @@ Total eKYC (FinB) credit report client
 Do bureau:
   CIBIL → POST /api/credit-report/individual/cibil/v2/combine
           { firstName, middleName, lastName, mobileNumber, remark }
-  CRIF  → POST /api/credit-report/individual/crif-pdf/v2
-          { name, mobile, consent: true }
+  CRIF  → POST /api/credit-report/individual/crif/v2/combine
+          { name, mobile, remark }
 
 Header: Authorization: Bearer <TOTAL_EKYC_TOKEN> — token sirf backend env me.
 
@@ -19,7 +19,7 @@ CreditReportError throw hoti hai (ya { hit: false }) taaki callback order ko
 const REQUEST_TIMEOUT_MS = Number(process.env.CREDIT_SCORE_REPORT_TIMEOUT_MS) || 15000;
 
 const CIBIL_PATH = "/api/credit-report/individual/cibil/v2/combine";
-const CRIF_PATH = "/api/credit-report/individual/crif-pdf/v2";
+const CRIF_PATH = "/api/credit-report/individual/crif/v2/combine";
 
 const NO_HIT_PATTERN = /no[\s_-]?hit|no data found|no record|does not have any credit history/i;
 
@@ -177,15 +177,15 @@ const fetchCibil = async ({ firstName, lastName, mobileNumber, remark }) => {
 };
 
 /*
-CRIF PDF v2 — score:
+CRIF response parser — expected legacy report fields:
 data.credit_report.SCORES.SCORE["SCORE-VALUE"]
 (SCORE object ya array dono ho sakta hai.)
 */
-const fetchCrif = async ({ name, mobile, consent, remark }) => {
+const fetchCrif = async ({ name, mobile, remark }) => {
   const { status, json } = await totalEkycRequest(CRIF_PATH, {
     name,
     mobile,
-    consent: consent === true,
+    remark,
   });
 
   const ok = status >= 200 && status < 300;
@@ -193,10 +193,14 @@ const fetchCrif = async ({ name, mobile, consent, remark }) => {
 
   const data = json?.data ?? {};
   const report = data?.credit_report;
+  if (!report || typeof report !== "object") {
+    throw new CreditReportError("CRIF returned an unsupported response format.", {
+      code: "REPORT_BAD_RESPONSE",
+    });
+  }
   const headerStatus = String(report?.HEADER?.STATUS || "").toUpperCase();
 
   if (
-    !report ||
     (headerStatus && headerStatus !== "SUCCESS") ||
     NO_HIT_PATTERN.test(JSON.stringify(data ?? {}))
   ) {
@@ -232,7 +236,6 @@ const fetchCreditReport = async (order) => {
     return fetchCrif({
       name: `${order.firstName} ${order.lastName}`.trim(),
       mobile: order.mobile,
-      consent: true,
       remark: order.orderId,
     });
   }
