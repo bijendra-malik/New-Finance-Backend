@@ -178,12 +178,12 @@ const careerApplicationLimiter = rateLimit({
 });
 
 /*
-Credit score orders — har order ke baad PayU payment aur paid report API call
-hote hain, isliye tight: 10 minute me 10 orders ek IP se.
+Credit score orders — testing ke liye 10 minute me 30 orders ek IP se,
+while keeping a cap on public order creation.
 */
 const creditScoreOrderLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  max: 10,
+  max: 30,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
