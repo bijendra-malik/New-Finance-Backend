@@ -61,3 +61,19 @@ describe("credit score order email", () => {
     );
   });
 });
+
+describe("credit score product prices", () => {
+  it("uses ₹49 as the CRIF price when no valid environment price is configured", () => {
+    const previousPrice = process.env.CREDIT_SCORE_PRICE_CRIF;
+    process.env.CREDIT_SCORE_PRICE_CRIF = "0";
+
+    try {
+      expect(creditScoreService.listProducts()).toContainEqual(
+        expect.objectContaining({ bureau: "crif", price: 49 })
+      );
+    } finally {
+      if (previousPrice === undefined) delete process.env.CREDIT_SCORE_PRICE_CRIF;
+      else process.env.CREDIT_SCORE_PRICE_CRIF = previousPrice;
+    }
+  });
+});

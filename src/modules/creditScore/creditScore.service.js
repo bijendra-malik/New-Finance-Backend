@@ -10,7 +10,7 @@ const { isValidEmail } = require("../../utils/validators");
 ==========================================
 Credit score service (website "Know Your Score")
 
-  1) listProducts()        — CIBIL / CRIF + price (env se, default 99 / 59)
+  1) listProducts()        — CIBIL / CRIF + price (env se, default 99 / 49)
   2) createOrder()         — consent record + PayU form params
   3) handlePayuCallback()  — hash verify → payment OK tabhi report call
   4) getStatus()           — frontend polling (score / band / failed message)
@@ -34,7 +34,7 @@ const BUREAUS = [
     label: "CRIF",
     provider: "CRIF High Mark",
     priceEnv: "CREDIT_SCORE_PRICE_CRIF",
-    defaultPrice: 59,
+    defaultPrice: 49,
     productInfo: "Credit Score Report - CRIF",
   },
 ];

@@ -59,7 +59,7 @@ curl -s https://new-finance-back.onrender.com/api/credit-score/products
   "success": true,
   "products": [
     { "bureau": "cibil", "label": "CIBIL", "price": 99 },
-    { "bureau": "crif", "label": "CRIF", "price": 59 }
+    { "bureau": "crif", "label": "CRIF", "price": 49 }
   ]
 }
 ```
@@ -215,7 +215,7 @@ CREDIT_SCORE_REPORT_TIMEOUT_MS=15000
 
 # Price
 CREDIT_SCORE_PRICE_CIBIL=99
-CREDIT_SCORE_PRICE_CRIF=59
+CREDIT_SCORE_PRICE_CRIF=49
 
 # Already used by app
 FRONTEND_URL=https://indexia-finance-web.vercel.app

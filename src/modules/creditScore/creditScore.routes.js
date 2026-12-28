@@ -10,7 +10,7 @@ const {
 ==========================================
 Public credit score API — mounted at /api/credit-score
 
-  GET  /products          CIBIL / CRIF + price (₹99 / ₹59, env se)
+  GET  /products          CIBIL / CRIF + price (₹99 / ₹49, env se)
   POST /order             form → order + PayU form params
   POST /payu/callback     PayU SURL/FURL — hash verify, phir report call
   GET  /status/:orderId   frontend polling (processing → ready | failed)
