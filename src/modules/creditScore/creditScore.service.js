@@ -379,6 +379,61 @@ const retryPaidOrderReport = async (orderId, adminId) => {
 };
 
 /*
+Admin order list — recent orders with a search and status filter. Summary
+fields only; the full record (consent, payment proof, failure message) comes
+from getAdminOrderDetails.
+*/
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const listAdminOrders = async (query = {}) => {
+  const search = text(query.search);
+  const status = text(query.status).toLowerCase();
+  const filter = {};
+
+  if (status && ["pending_payment", "processing", "ready", "failed"].includes(status)) {
+    filter.status = status;
+  }
+
+  if (search) {
+    const rx = new RegExp(escapeRegex(search), "i");
+    filter.$or = [
+      { orderId: rx },
+      { mobile: rx },
+      { firstName: rx },
+      { lastName: rx },
+      { email: rx },
+    ];
+  }
+
+  const orders = await CreditScoreOrder.find(filter).sort({ createdAt: -1 }).limit(100).lean();
+
+  return {
+    success: true,
+    count: orders.length,
+    orders: orders.map((order) => ({
+      orderId: order.orderId,
+      status: order.status,
+      bureau: order.bureau,
+      bureauLabel: bureauConfig(order.bureau)?.label || "",
+      firstName: order.firstName || "",
+      lastName: order.lastName || "",
+      mobile: order.mobile || "",
+      email: order.email || "",
+      amount: order.amount ?? 0,
+      payuStatus: order.payuStatus || "",
+      payuHashVerified: Boolean(order.payuHashVerified),
+      paidAt: order.paidAt || null,
+      score: order.score ?? null,
+      checkedAt: order.checkedAt || null,
+      failureReason: order.failureReason || "",
+      reportRetryAt: order.reportRetryAt || null,
+      canRetry: isRetryEligible(order),
+      createdAt: order.createdAt || null,
+    })),
+  };
+};
+
+/*
 Admin order details — full record, including customer PII and payment proof.
 Only exposed on the super-admin route (never on the public status API).
 */
@@ -468,6 +523,7 @@ module.exports = {
   createOrder,
   handlePayuCallback,
   retryPaidOrderReport,
+  listAdminOrders,
   getAdminOrderDetails,
   getStatus,
 };

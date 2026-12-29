@@ -1,5 +1,13 @@
 const service = require("./creditScore.service");
 
+exports.listOrders = async (req, res, next) => {
+  try {
+    res.json(await service.listAdminOrders(req.query));
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.getOrder = async (req, res, next) => {
   try {
     res.json(await service.getAdminOrderDetails(req.params.orderId));
