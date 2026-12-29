@@ -268,6 +268,16 @@ The endpoint returns `202` with `status: "processing"`. Poll
 unpaid, unverified, differently-failed, or already-retried orders; do not call
 the PayU callback manually.
 
+Order permanently delete karne ke liye (processing order delete nahi hota):
+
+```http
+DELETE /api/admin/credit-score-orders/CS88A28B9458B9663F
+Authorization: Bearer <super-admin-token>
+```
+
+Ye DB se order record hata deta hai. `404` agar order nahi mila, `409` agar
+order abhi `processing` hai.
+
 ---
 
 ## 7) Testing (PayU test mode)

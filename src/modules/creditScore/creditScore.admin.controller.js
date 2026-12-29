@@ -16,6 +16,14 @@ exports.getOrder = async (req, res, next) => {
   }
 };
 
+exports.deleteOrder = async (req, res, next) => {
+  try {
+    res.json({ success: true, ...(await service.deleteAdminOrder(req.params.orderId)) });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.retryReport = async (req, res, next) => {
   try {
     if (req.body?.confirm !== true) {

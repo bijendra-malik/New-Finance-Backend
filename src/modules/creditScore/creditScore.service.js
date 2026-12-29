@@ -498,6 +498,26 @@ const getAdminOrderDetails = async (orderId) => {
   };
 };
 
+/*
+Permanent admin delete — order record DB se hata deta hai. Processing order
+delete nahi hota, kyunki report call chal rahi hoti hai. Koi soft delete nahi.
+*/
+const deleteAdminOrder = async (orderId) => {
+  const id = text(orderId).toUpperCase();
+  if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
+
+  const order = await CreditScoreOrder.findOne({ orderId: id });
+  if (!order) throw notFound("Order not found");
+  if (order.status === "processing") {
+    throw conflict("This order is processing. Try again after the report call finishes.");
+  }
+
+  await CreditScoreOrder.deleteOne({ _id: order._id });
+  logger.info(`Admin deleted credit score order ${id}`);
+
+  return { orderId: id, deleted: true };
+};
+
 /* Frontend polling response — PII kabhi nahi (sirf order meta + score). */
 const getStatus = async (orderId) => {
   const id = text(orderId);
@@ -545,5 +565,6 @@ module.exports = {
   retryPaidOrderReport,
   listAdminOrders,
   getAdminOrderDetails,
+  deleteAdminOrder,
   getStatus,
 };
