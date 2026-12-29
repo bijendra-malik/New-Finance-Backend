@@ -233,11 +233,13 @@ verified successful payment was already recorded but the report failed with
 `REPORT_NOT_CONFIGURED`. This may incur a provider charge. After adding the
 Total eKYC token in the backend environment, call:
 
-Saare orders ki list (recent 100) dekhne ke liye — `search` order ID, naam,
-mobile ya email par filter karta hai; `status` ek status par filter karta hai.
+Paginated orders list — `page` (default 1), `limit` (default 20, max 100).
+`search` order ID, naam, mobile ya email par filter karta hai; `status` ek
+status par filter karta hai. Response me `total`, `page`, `limit` aur `pages`
+aate hain.
 
 ```http
-GET /api/admin/credit-score-orders?search=prabha&status=failed
+GET /api/admin/credit-score-orders?search=prabha&status=failed&page=1&limit=20
 Authorization: Bearer <super-admin-token>
 ```
 

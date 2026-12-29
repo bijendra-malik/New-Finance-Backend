@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 
-const { CreditScoreOrder } = require("./creditScore.model");
+const { CreditScoreOrder, CREDIT_SCORE_STATUSES } = require("./creditScore.model");
 const payu = require("./payu.service");
 const bureau = require("./creditBureau.service");
 const logger = require("../../utils/logger");
@@ -379,18 +379,20 @@ const retryPaidOrderReport = async (orderId, adminId) => {
 };
 
 /*
-Admin order list — recent orders with a search and status filter. Summary
+Admin order list — paginated orders with a search and status filter. Summary
 fields only; the full record (consent, payment proof, failure message) comes
 from getAdminOrderDetails.
 */
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ADMIN_ORDERS_DEFAULT_LIMIT = 20;
+const ADMIN_ORDERS_MAX_LIMIT = 100;
 
 const listAdminOrders = async (query = {}) => {
   const search = text(query.search);
   const status = text(query.status).toLowerCase();
   const filter = {};
 
-  if (status && ["pending_payment", "processing", "ready", "failed"].includes(status)) {
+  if (CREDIT_SCORE_STATUSES.includes(status)) {
     filter.status = status;
   }
 
@@ -405,11 +407,29 @@ const listAdminOrders = async (query = {}) => {
     ];
   }
 
-  const orders = await CreditScoreOrder.find(filter).sort({ createdAt: -1 }).limit(100).lean();
+  const requestedPage = Number.parseInt(query.page, 10);
+  const requestedLimit = Number.parseInt(query.limit, 10);
+  const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, ADMIN_ORDERS_MAX_LIMIT)
+      : ADMIN_ORDERS_DEFAULT_LIMIT;
+
+  const [orders, total] = await Promise.all([
+    CreditScoreOrder.find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    CreditScoreOrder.countDocuments(filter),
+  ]);
 
   return {
     success: true,
-    count: orders.length,
+    total,
+    page,
+    limit,
+    pages: Math.ceil(total / limit),
     orders: orders.map((order) => ({
       orderId: order.orderId,
       status: order.status,
