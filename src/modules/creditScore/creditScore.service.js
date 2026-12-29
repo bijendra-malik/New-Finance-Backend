@@ -58,6 +58,12 @@ const notFound = (message = "Order not found") => {
   return error;
 };
 
+const conflict = (message) => {
+  const error = new Error(message);
+  error.statusCode = 409;
+  return error;
+};
+
 const text = (value) => {
   if (typeof value === "string") return value.trim();
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
@@ -300,6 +306,71 @@ const handlePayuCallback = async (body = {}) => {
   return { orderId: order.orderId, redirectUrl, processed: true };
 };
 
+/*
+One-time admin recovery for a verified, paid order whose report call never
+started because provider credentials were missing. Never retry provider errors
+or an order that has already had this recovery attempt.
+*/
+const retryPaidOrderReport = async (orderId, adminId) => {
+  const id = text(orderId).toUpperCase();
+  if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
+
+  const order = await CreditScoreOrder.findOne({ orderId: id });
+  if (!order) throw notFound("Order not found");
+
+  const eligible =
+    order.status === "failed" &&
+    order.payuStatus === "success" &&
+    order.payuHashVerified === true &&
+    order.paidAt &&
+    order.consent === true &&
+    order.failureReason === "REPORT_NOT_CONFIGURED" &&
+    !order.reportRetryAt;
+
+  if (!eligible) {
+    throw conflict(
+      "Only a verified paid order failed because report credentials were missing can be retried once."
+    );
+  }
+
+  const retryAt = new Date();
+  const claimed = await CreditScoreOrder.findOneAndUpdate(
+    {
+      _id: order._id,
+      status: "failed",
+      payuStatus: "success",
+      payuHashVerified: true,
+      paidAt: { $ne: null },
+      consent: true,
+      failureReason: "REPORT_NOT_CONFIGURED",
+      reportRetryAt: null,
+    },
+    {
+      $set: {
+        status: "processing",
+        reportRetryAt: retryAt,
+        reportRetryRequestedBy: text(adminId),
+        failureReason: "",
+        failureMessage: "",
+      },
+    },
+    { new: true }
+  );
+
+  if (!claimed) {
+    throw conflict("This order changed and is no longer eligible for retry.");
+  }
+
+  logger.info(`Admin ${text(adminId)} retried credit report for paid order ${id}`);
+  setImmediate(() => {
+    fetchAndSaveReport(claimed).catch((error) =>
+      logger.error(`Background report retry crashed for ${id}: ${error.message}`, error)
+    );
+  });
+
+  return { orderId: id, status: "processing" };
+};
+
 /* Frontend polling response — PII kabhi nahi (sirf order meta + score). */
 const getStatus = async (orderId) => {
   const id = text(orderId);
@@ -344,5 +415,6 @@ module.exports = {
   listProducts,
   createOrder,
   handlePayuCallback,
+  retryPaidOrderReport,
   getStatus,
 };

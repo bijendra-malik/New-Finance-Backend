@@ -226,6 +226,26 @@ PayU hosted checkout me `email` customer input ke roop me required hai. `CREDIT_
 
 SURL/FURL **public HTTPS** hona chahiye (localhost par PayU callback nahi aayega). Local testing ke liye ngrok/cloudflared use karo aur `PAYU_SURL` set karo.
 
+## 7) Super-admin: retry a paid report blocked by missing provider config
+
+Only a super-admin can retry a report request, and only once, when PayU's
+verified successful payment was already recorded but the report failed with
+`REPORT_NOT_CONFIGURED`. This may incur a provider charge. After adding the
+Total eKYC token in the backend environment, call:
+
+```http
+POST /api/admin/credit-score-orders/CS88A28B9458B9663F/retry-report
+Authorization: Bearer <super-admin-token>
+Content-Type: application/json
+
+{"confirm": true}
+```
+
+The endpoint returns `202` with `status: "processing"`. Poll
+`GET /api/credit-score/status/CS88A28B9458B9663F` for the result. It rejects
+unpaid, unverified, differently-failed, or already-retried orders; do not call
+the PayU callback manually.
+
 ---
 
 ## 7) Testing (PayU test mode)

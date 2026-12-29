@@ -58,6 +58,17 @@ Careers — job openings aur candidate applications (permission: careers.manage)
 router.use("/careers", require("../careers/career.admin.routes"));
 
 /*
+Paid credit-report recovery is restricted to super admins. Mount before the
+general application router so it cannot be captured by its parameter routes.
+*/
+router.use(
+  "/credit-score-orders",
+  adminAuth,
+  requireSuperAdmin,
+  require("../creditScore/creditScore.admin.routes")
+);
+
+/*
 Loan application routes: likhne ke guards route ke andar hain (status ->
 `loans.decide`, updates -> normal admin ya `updates.review`), isliye yahan
 blanket `readOnlyForSubAdmin` nahi lagta. Pehle wo laga tha, jisse sub admin ka

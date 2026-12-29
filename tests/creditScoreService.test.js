@@ -1,6 +1,8 @@
 jest.mock("../src/modules/creditScore/creditScore.model", () => ({
   CreditScoreOrder: {
     create: jest.fn(),
+    findOne: jest.fn(),
+    findOneAndUpdate: jest.fn(),
   },
 }));
 
@@ -23,6 +25,8 @@ const validOrderInput = {
 describe("credit score order email", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    CreditScoreOrder.findOne.mockReset();
+    CreditScoreOrder.findOneAndUpdate.mockReset();
     payu.initiateParams.mockReturnValue({
       action: "https://test.payu.in/_payment",
       params: { email: "amit@example.com" },
@@ -75,5 +79,76 @@ describe("credit score product prices", () => {
       if (previousPrice === undefined) delete process.env.CREDIT_SCORE_PRICE_CRIF;
       else process.env.CREDIT_SCORE_PRICE_CRIF = previousPrice;
     }
+  });
+});
+
+describe("paid credit report retry", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    CreditScoreOrder.findOne.mockReset();
+    CreditScoreOrder.findOneAndUpdate.mockReset();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("allows one retry only for a verified paid order blocked by missing provider config", async () => {
+    const paidFailedOrder = {
+      _id: "mongo-order-id",
+      orderId: "CS1234567890ABCDEF",
+      status: "failed",
+      payuStatus: "success",
+      payuHashVerified: true,
+      paidAt: new Date(),
+      consent: true,
+      failureReason: "REPORT_NOT_CONFIGURED",
+      reportRetryAt: null,
+    };
+    const claimedOrder = { ...paidFailedOrder, status: "processing" };
+    CreditScoreOrder.findOne.mockResolvedValue(paidFailedOrder);
+    CreditScoreOrder.findOneAndUpdate.mockResolvedValue(claimedOrder);
+    const setImmediateSpy = jest.spyOn(global, "setImmediate").mockImplementation(() => 0);
+
+    await expect(
+      creditScoreService.retryPaidOrderReport("CS1234567890ABCDEF", "admin-id")
+    ).resolves.toEqual({ orderId: "CS1234567890ABCDEF", status: "processing" });
+
+    expect(CreditScoreOrder.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: "mongo-order-id",
+        status: "failed",
+        payuStatus: "success",
+        payuHashVerified: true,
+        failureReason: "REPORT_NOT_CONFIGURED",
+        reportRetryAt: null,
+      }),
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          status: "processing",
+          reportRetryRequestedBy: "admin-id",
+        }),
+      }),
+      { new: true }
+    );
+    expect(setImmediateSpy).toHaveBeenCalledWith(expect.any(Function));
+  });
+
+  it("rejects retries for orders that failed for any reason other than missing provider config", async () => {
+    CreditScoreOrder.findOne.mockResolvedValue({
+      orderId: "CS1234567890ABCDEF",
+      status: "failed",
+      payuStatus: "success",
+      payuHashVerified: true,
+      paidAt: new Date(),
+      consent: true,
+      failureReason: "REPORT_BAD_RESPONSE",
+      reportRetryAt: null,
+    });
+
+    await expect(
+      creditScoreService.retryPaidOrderReport("CS1234567890ABCDEF", "admin-id")
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(CreditScoreOrder.findOneAndUpdate).not.toHaveBeenCalled();
   });
 });

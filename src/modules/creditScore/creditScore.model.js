@@ -58,6 +58,8 @@ const creditScoreOrderSchema = new mongoose.Schema(
 
     /* Atomic claim — ek order par sirf ek report call. */
     reportClaimedAt: { type: Date, default: null },
+    reportRetryAt: { type: Date, default: null },
+    reportRetryRequestedBy: { type: String, default: "" },
 
     /* Report result. */
     checkedAt: { type: Date, default: null },
