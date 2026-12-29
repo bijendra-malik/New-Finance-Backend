@@ -1,5 +1,13 @@
 const service = require("./creditScore.service");
 
+exports.getOrder = async (req, res, next) => {
+  try {
+    res.json(await service.getAdminOrderDetails(req.params.orderId));
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.retryReport = async (req, res, next) => {
   try {
     if (req.body?.confirm !== true) {

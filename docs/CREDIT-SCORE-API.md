@@ -35,8 +35,8 @@ Price backend env se aata hai. Badalna ho to env change karo — frontend ko `GE
    → browser PayU checkout par chala jata hai (UPI / card / netbanking)
 5. User pay kare → PayU backend callback par aata hai (surl/furl)
 6. Backend browser ko redirect karta hai:
-   https://indexia-finance-web.vercel.app/know-your-score/result?orderId=<orderId>
-7. Result page har 2.5 s par GET /status/:orderId poll kare:
+   https://indexia-finance-web.vercel.app/know-your-score/verify?orderId=<orderId>
+7. Verification page har 2.5 s par GET /status/:orderId poll kare:
    pending_payment / processing → ready (score + band) | failed (message)
 ```
 
@@ -124,7 +124,7 @@ PayU apne `surl`/`furl` par form POST karta hai. Backend:
 1. reverse hash verify karta hai
 2. `status === "success"` → order `processing`, phir **tabhi** report API call
 3. result ke hisaab se `ready` ya `failed`
-4. browser ko `302` redirect karta hai: `FRONTEND_URL/know-your-score/result?orderId=<orderId>`
+4. browser ko `303` redirect karta hai: `FRONTEND_URL/know-your-score/verify?orderId=<orderId>`
 
 Report call:
 
@@ -142,7 +142,7 @@ Report call:
 
 ## 5) GET /status/:orderId
 
-Result page polling ke liye. PII nahi jaati (naam/mobile/email nahi).
+Verification page polling ke liye. PII nahi jaati (naam/mobile/email nahi).
 
 ```bash
 curl -s https://new-finance-back.onrender.com/api/credit-score/status/CS8F2C1D9A4B7E6F10
@@ -191,7 +191,7 @@ Messages:
 
 **Errors:** `404` order nahi mila, `429` rate limit (120/min per IP).
 
-Result page polling rule:
+Verification page polling rule:
 - `ready` / `failed` aaye → polling band.
 - 2.5 s interval, ~40 tries (100 s — Render cold start). Uske baad "We could not confirm your payment. If money was deducted, contact support with order ID." dikhao.
 
@@ -232,6 +232,18 @@ Only a super-admin can retry a report request, and only once, when PayU's
 verified successful payment was already recorded but the report failed with
 `REPORT_NOT_CONFIGURED`. This may incur a provider charge. After adding the
 Total eKYC token in the backend environment, call:
+
+Order details (customer, payment proof, report result, failure reason, retry
+state) dekhne ke liye pehle ye call karo:
+
+```http
+GET /api/admin/credit-score-orders/CS88A28B9458B9663F
+Authorization: Bearer <super-admin-token>
+```
+
+Ye `404` deta hai agar order nahi mila. Response me `canRetry` batata hai ki
+order retry ke liye eligible hai ya nahi. Customer PII sirf is super-admin
+route par aati hai, public status API par nahi.
 
 ```http
 POST /api/admin/credit-score-orders/CS88A28B9458B9663F/retry-report
@@ -308,5 +320,5 @@ curl -i -X POST http://localhost:5000/api/credit-score/payu/callback \
 ## 9) Limits / follow-ups (abhi nahi kiya)
 
 - Refund: payment ho gaya par report fail (`failed` + `paidAt` set) — abhi manual refund, order ID se track karo.
-- Admin screen: orders dekhne ke liye `/api/admin/credit-score-orders` abhi nahi hai (zaroorat ho to add karna).
+- Admin order list: abhi sirf order ID se details aati hain (`GET /api/admin/credit-score-orders/:orderId`); saare orders ki list abhi nahi hai.
 - CRIF fallback: user ne jo bureau choose kiya, wahi call hota hai. CIBIL no-hit par CRIF auto-fallback abhi nahi hai.
