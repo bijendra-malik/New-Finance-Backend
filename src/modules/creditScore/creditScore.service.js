@@ -88,7 +88,7 @@ const resultUrl = (orderId) => {
   const base = websiteBase();
   if (!base) return null;
   const query = orderId ? `?orderId=${encodeURIComponent(orderId)}` : "";
-  return `${base}/know-your-score/result${query}`;
+  return `${base}/know-your-score/verify${query}`;
 };
 
 const listProducts = () =>
@@ -307,6 +307,31 @@ const handlePayuCallback = async (body = {}) => {
 };
 
 /*
+Retry eligibility — ek hi jagah. `isRetryEligible` read-only check ke liye,
+`retryClaimFilter` atomic update ke filter ke liye (wahi conditions DB query me).
+*/
+const RETRY_FIELDS = {
+  status: "failed",
+  payuStatus: "success",
+  payuHashVerified: true,
+  consent: true,
+  failureReason: "REPORT_NOT_CONFIGURED",
+};
+
+const isRetryEligible = (order) =>
+  Boolean(order) &&
+  Object.entries(RETRY_FIELDS).every(([key, value]) => order[key] === value) &&
+  Boolean(order.paidAt) &&
+  !order.reportRetryAt;
+
+const retryClaimFilter = (order) => ({
+  _id: order._id,
+  ...RETRY_FIELDS,
+  paidAt: { $ne: null },
+  reportRetryAt: null,
+});
+
+/*
 One-time admin recovery for a verified, paid order whose report call never
 started because provider credentials were missing. Never retry provider errors
 or an order that has already had this recovery attempt.
@@ -318,16 +343,7 @@ const retryPaidOrderReport = async (orderId, adminId) => {
   const order = await CreditScoreOrder.findOne({ orderId: id });
   if (!order) throw notFound("Order not found");
 
-  const eligible =
-    order.status === "failed" &&
-    order.payuStatus === "success" &&
-    order.payuHashVerified === true &&
-    order.paidAt &&
-    order.consent === true &&
-    order.failureReason === "REPORT_NOT_CONFIGURED" &&
-    !order.reportRetryAt;
-
-  if (!eligible) {
+  if (!isRetryEligible(order)) {
     throw conflict(
       "Only a verified paid order failed because report credentials were missing can be retried once."
     );
@@ -335,16 +351,7 @@ const retryPaidOrderReport = async (orderId, adminId) => {
 
   const retryAt = new Date();
   const claimed = await CreditScoreOrder.findOneAndUpdate(
-    {
-      _id: order._id,
-      status: "failed",
-      payuStatus: "success",
-      payuHashVerified: true,
-      paidAt: { $ne: null },
-      consent: true,
-      failureReason: "REPORT_NOT_CONFIGURED",
-      reportRetryAt: null,
-    },
+    retryClaimFilter(order),
     {
       $set: {
         status: "processing",
@@ -369,6 +376,51 @@ const retryPaidOrderReport = async (orderId, adminId) => {
   });
 
   return { orderId: id, status: "processing" };
+};
+
+/*
+Admin order details — full record, including customer PII and payment proof.
+Only exposed on the super-admin route (never on the public status API).
+*/
+const getAdminOrderDetails = async (orderId) => {
+  const id = text(orderId).toUpperCase();
+  if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
+
+  const order = await CreditScoreOrder.findOne({ orderId: id }).lean();
+  if (!order) throw notFound("Order not found");
+
+  return {
+    success: true,
+    orderId: order.orderId,
+    status: order.status,
+    bureau: order.bureau,
+    bureauLabel: bureauConfig(order.bureau)?.label || "",
+    firstName: order.firstName || "",
+    lastName: order.lastName || "",
+    mobile: order.mobile || "",
+    email: order.email || "",
+    amount: order.amount ?? 0,
+    consent: Boolean(order.consent),
+    consentAt: order.consentAt || null,
+    consentIp: order.consentIp || "",
+    payuStatus: order.payuStatus || "",
+    payuPaymentId: order.payuPaymentId || "",
+    payuMode: order.payuMode || "",
+    payuHashVerified: Boolean(order.payuHashVerified),
+    paidAt: order.paidAt || null,
+    reportRetryAt: order.reportRetryAt || null,
+    reportRetryRequestedBy: order.reportRetryRequestedBy || "",
+    checkedAt: order.checkedAt || null,
+    provider: order.provider || "",
+    score: order.score ?? null,
+    band: order.band?.label ? { key: order.band.key || "", label: order.band.label } : null,
+    referenceId: order.referenceId || "",
+    failureReason: order.failureReason || "",
+    failureMessage: order.failureMessage || "",
+    canRetry: isRetryEligible(order),
+    createdAt: order.createdAt || null,
+    updatedAt: order.updatedAt || null,
+  };
 };
 
 /* Frontend polling response — PII kabhi nahi (sirf order meta + score). */
@@ -416,5 +468,6 @@ module.exports = {
   createOrder,
   handlePayuCallback,
   retryPaidOrderReport,
+  getAdminOrderDetails,
   getStatus,
 };
