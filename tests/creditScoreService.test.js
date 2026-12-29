@@ -13,6 +13,7 @@ jest.mock("../src/modules/creditScore/payu.service", () => ({
 const { CreditScoreOrder } = require("../src/modules/creditScore/creditScore.model");
 const payu = require("../src/modules/creditScore/payu.service");
 const creditScoreService = require("../src/modules/creditScore/creditScore.service");
+const creditScoreController = require("../src/modules/creditScore/creditScore.controller");
 
 const validOrderInput = {
   firstName: "Amit",
@@ -79,6 +80,74 @@ describe("credit score product prices", () => {
       if (previousPrice === undefined) delete process.env.CREDIT_SCORE_PRICE_CRIF;
       else process.env.CREDIT_SCORE_PRICE_CRIF = previousPrice;
     }
+  });
+});
+
+describe("credit score callback redirect", () => {
+  it("builds the frontend verification page URL with the order ID", () => {
+    const previousFrontendUrl = process.env.FRONTEND_URL;
+    process.env.FRONTEND_URL = "https://frontend.example/";
+
+    try {
+      expect(creditScoreService.resultUrl("CS1234567890ABCDEF")).toBe(
+        "https://frontend.example/know-your-score/verify?orderId=CS1234567890ABCDEF"
+      );
+    } finally {
+      if (previousFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+      else process.env.FRONTEND_URL = previousFrontendUrl;
+    }
+  });
+});
+
+describe("PayU callback controller redirect", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("redirects successful payment callbacks to the frontend verification page", async () => {
+    jest.spyOn(creditScoreService, "handlePayuCallback").mockResolvedValue({
+      orderId: "CS1234567890ABCDEF",
+      redirectUrl: "https://frontend.example/know-your-score/verify?orderId=CS1234567890ABCDEF",
+    });
+    const response = {
+      redirect: jest.fn(),
+      json: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+    };
+
+    await creditScoreController.payuCallback(
+      { body: { txnid: "CS1234567890ABCDEF" } },
+      response
+    );
+
+    expect(response.redirect).toHaveBeenCalledWith(
+      303,
+      "https://frontend.example/know-your-score/verify?orderId=CS1234567890ABCDEF"
+    );
+    expect(response.json).not.toHaveBeenCalled();
+  });
+
+  it("redirects failed payment callbacks to the same status page", async () => {
+    jest.spyOn(creditScoreService, "handlePayuCallback").mockResolvedValue({
+      orderId: "CS1234567890ABCDEF",
+      redirectUrl: "https://frontend.example/know-your-score/verify?orderId=CS1234567890ABCDEF",
+      processed: false,
+    });
+    const response = {
+      redirect: jest.fn(),
+      json: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+    };
+
+    await creditScoreController.payuCallback(
+      { body: { txnid: "CS1234567890ABCDEF" } },
+      response
+    );
+
+    expect(response.redirect).toHaveBeenCalledWith(
+      303,
+      "https://frontend.example/know-your-score/verify?orderId=CS1234567890ABCDEF"
+    );
   });
 });
 

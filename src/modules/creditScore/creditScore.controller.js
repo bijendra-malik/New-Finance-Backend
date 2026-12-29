@@ -37,7 +37,7 @@ exports.payuCallback = async (req, res) => {
   try {
     const { orderId, redirectUrl } = await service.handlePayuCallback(req.body ?? {});
 
-    if (redirectUrl) return res.redirect(302, redirectUrl);
+    if (redirectUrl) return res.redirect(303, redirectUrl);
 
     res.json({ success: true, orderId, message: "Payment processed" });
   } catch (error) {
@@ -50,7 +50,7 @@ exports.payuCallback = async (req, res) => {
       logger.error(`PayU callback failed: ${error.message}`, error);
     }
 
-    if (fallbackUrl) return res.redirect(302, fallbackUrl);
+    if (fallbackUrl) return res.redirect(303, fallbackUrl);
 
     res.status(error.statusCode || 500).json({
       success: false,
