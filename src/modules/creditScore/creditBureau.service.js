@@ -172,7 +172,13 @@ const fetchCibil = async ({ firstName, lastName, mobileNumber, remark }) => {
     provider: "CIBIL",
     referenceId: String(responseNode?.ResponseKey || asset?.AssetId || json?.transaction_id || ""),
     transactionId: String(json?.transaction_id || ""),
-    reportUrl: String(data?.htmlUrl || data?.credit_report_link || ""),
+    reportUrl: String(
+      data?.htmlUrl ||
+        data?.credit_report_link ||
+        findDeepValue(data, ["credit_report_link", "htmlUrl", "pdf_link"]) ||
+        ""
+    ),
+    reportData: json,
   };
 };
 
@@ -227,6 +233,7 @@ const fetchCrif = async ({ name, mobile, remark }) => {
     referenceId: String(report?.HEADER?.["REPORT-ID"] || json?.transaction_id || ""),
     transactionId: String(json?.transaction_id || ""),
     reportUrl: String(data?.pdf_link || data?.credit_report_link || ""),
+    reportData: json,
   };
 };
 

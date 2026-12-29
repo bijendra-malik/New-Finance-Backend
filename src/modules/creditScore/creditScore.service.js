@@ -212,6 +212,7 @@ const fetchAndSaveReport = async (order) => {
           referenceId: report.referenceId || "",
           reportTransactionId: report.transactionId || "",
           reportUrl: report.reportUrl || "",
+          reportData: report.reportData || null,
           checkedAt: new Date(),
           failureReason: "",
           failureMessage: "",
@@ -490,6 +491,8 @@ const getAdminOrderDetails = async (orderId) => {
     score: order.score ?? null,
     band: order.band?.label ? { key: order.band.key || "", label: order.band.label } : null,
     referenceId: order.referenceId || "",
+    reportUrl: order.reportUrl || "",
+    reportData: order.reportData ?? null,
     failureReason: order.failureReason || "",
     failureMessage: order.failureMessage || "",
     canRetry: isRetryEligible(order),
@@ -541,7 +544,7 @@ const getStatus = async (orderId) => {
       band: order.band?.label ? { key: order.band.key || "", label: order.band.label } : null,
       provider: order.provider || bureauConfig(order.bureau)?.provider || "",
       checkedAt: order.checkedAt || null,
-      reportUrl: null,
+      reportUrl: order.reportUrl || null,
     };
   }
 

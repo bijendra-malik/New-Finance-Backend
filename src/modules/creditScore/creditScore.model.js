@@ -72,6 +72,8 @@ const creditScoreOrderSchema = new mongoose.Schema(
     referenceId: { type: String, default: "" },
     reportTransactionId: { type: String, default: "" },
     reportUrl: { type: String, default: "" },
+    /* Bureau ka poora raw report response (CIBIL / CRIF JSON) — sirf admin route par. */
+    reportData: { type: mongoose.Schema.Types.Mixed, default: null },
 
     failureReason: { type: String, default: "" },
     failureMessage: { type: String, default: "" },
