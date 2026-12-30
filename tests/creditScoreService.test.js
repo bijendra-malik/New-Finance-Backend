@@ -291,4 +291,25 @@ describe("credit score status report data", () => {
     const result = await creditScoreService.getStatus("CS1234567890ABCDEF");
     expect(result).not.toHaveProperty("reportData");
   });
+
+  it("tells the frontend a failed report belongs to a successful payment", async () => {
+    CreditScoreOrder.findOne.mockReturnValue({
+      lean: jest.fn().mockResolvedValue({
+        orderId: "CS1234567890ABCDEF",
+        bureau: "crif",
+        status: "failed",
+        amount: 49,
+        payuStatus: "success",
+        payuHashVerified: true,
+        failureReason: "REPORT_REQUEST_REJECTED",
+        failureMessage: "We could not fetch your credit report right now.",
+      }),
+    });
+
+    await expect(creditScoreService.getStatus("CS1234567890ABCDEF")).resolves.toMatchObject({
+      status: "failed",
+      paymentStatus: "success",
+      failureCode: "REPORT_REQUEST_REJECTED",
+    });
+  });
 });

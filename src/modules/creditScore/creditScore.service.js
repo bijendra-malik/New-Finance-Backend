@@ -552,6 +552,14 @@ const getStatus = async (orderId) => {
     status: order.status,
     bureau: order.bureau,
     amount: order.amount,
+    paymentStatus:
+      order.payuStatus === "success" && order.payuHashVerified === true
+        ? "success"
+        : order.failureReason === "PAYMENT_FAILED"
+          ? "failed"
+          : order.status === "pending_payment"
+            ? "pending"
+            : "unknown",
   };
 
   if (order.status === "ready") {
@@ -574,6 +582,7 @@ const getStatus = async (orderId) => {
   if (order.status === "failed") {
     return {
       ...base,
+      failureCode: order.failureReason || null,
       message: order.failureMessage || "The check could not be completed.",
     };
   }

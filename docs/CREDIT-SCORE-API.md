@@ -153,19 +153,19 @@ curl -s https://new-finance-back.onrender.com/api/credit-score/status/CS8F2C1D9A
 
 **Payment abhi nahi hua:**
 ```json
-{ "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "pending_payment", "bureau": "cibil", "amount": 99 }
+{ "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "pending_payment", "paymentStatus": "pending", "bureau": "cibil", "amount": 99 }
 ```
 
 **Report fetch ho rahi hai:**
 ```json
-{ "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "processing", "bureau": "cibil", "amount": 99 }
+{ "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "processing", "paymentStatus": "success", "bureau": "cibil", "amount": 99 }
 ```
 
 **Score mil gaya:**
 ```json
 {
   "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "ready",
-  "bureau": "cibil", "amount": 99,
+  "paymentStatus": "success", "bureau": "cibil", "amount": 99,
   "score": 762,
   "band": { "key": "excellent", "label": "Excellent" },
   "provider": "CIBIL",
@@ -197,10 +197,17 @@ GET /api/credit-score/report/CS8F2C1D9A4B7E6F10/pdf
 ```json
 {
   "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "failed",
+  "paymentStatus": "success", "failureCode": "REPORT_REQUEST_REJECTED",
   "bureau": "cibil", "amount": 99,
-  "message": "Payment was not completed."
+  "message": "We could not fetch your credit report right now. If money was deducted, contact support with your order ID."
 }
 ```
+
+`paymentStatus` is `pending`, `success`, `failed`, or `unknown`. A failed report
+with `paymentStatus: "success"` means payment was verified but the bureau report
+could not be prepared. The frontend should tell the customer not to pay again
+and to contact support with the order ID. `failureCode` is a safe error code;
+provider diagnostics remain super-admin only.
 
 Messages:
 - `Payment was not completed.`
