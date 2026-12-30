@@ -6,7 +6,7 @@ Do bureau:
   CIBIL → POST /api/credit-report/individual/cibil/v2/combine
           { firstName, middleName, lastName, mobileNumber, remark }
   CRIF  → POST /api/credit-report/individual/crif/v2/combine
-          { name, mobile, remark }
+          { name, mobile, consent, remark }
 
 Header: Authorization: Bearer <TOTAL_EKYC_TOKEN> — token sirf backend env me.
 
@@ -122,9 +122,11 @@ const providerResponseText = (json) =>
     json?.error,
     json?.error_description,
     json?.detail,
+    json?.error_message,
     json?.data?.message,
     json?.data?.error,
     json?.data?.error_description,
+    json?.data?.error_message,
   ]
     .filter((value) => typeof value === "string")
     .join(" ");
@@ -234,10 +236,11 @@ const fetchCibil = async ({ firstName, lastName, mobileNumber, remark }) => {
 /*
 CRIF V2 Combine — score: data.credit_report.SCORES.SCORE["SCORE-VALUE"].
 */
-const fetchCrif = async ({ name, mobile, remark }) => {
+const fetchCrif = async ({ name, mobile, remark, consent = true }) => {
   const { status, json } = await totalEkycRequest(CRIF_PATH, {
     name,
     mobile,
+    consent,
     remark,
   });
 
@@ -308,6 +311,7 @@ const fetchCreditReport = async (order) => {
     return fetchCrif({
       name: `${order.firstName} ${order.lastName}`.trim(),
       mobile: order.mobile,
+      consent: order.consent === true,
       remark: order.orderId,
     });
   }

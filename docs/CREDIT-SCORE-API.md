@@ -132,7 +132,7 @@ Report call:
 | Bureau | Endpoint (Total eKYC) | Body | Score path |
 |---|---|---|---|
 | CIBIL | `/api/credit-report/individual/cibil/v2/combine` | `firstName`, `middleName`, `lastName`, `mobileNumber`, `remark` | `data.cibilData…Borrower.CreditScore.riskScore` |
-| CRIF | `/api/credit-report/individual/crif/v2/combine` | `name`, `mobile`, `remark` | Provider response sample needed to confirm score field |
+| CRIF | `/api/credit-report/individual/crif/v2/combine` | `name`, `mobile`, `consent`, `remark` | `consent: true` required, warna CRIF 400 "Missing required field consent" deta hai |
 
 - Header: `Authorization: Bearer <TOTAL_EKYC_TOKEN>` (backend env).
 - Ek order par **ek hi** report call (atomic claim) — duplicate callback par dobara nahi.

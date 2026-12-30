@@ -43,6 +43,7 @@ describe("CRIF V2 Combine request", () => {
         body: JSON.stringify({
           name: "Sample Person",
           mobile: "9876543210",
+          consent: true,
           remark: "CS123",
         }),
       })
@@ -91,6 +92,53 @@ describe("CRIF V2 Combine request", () => {
         remark: "CS123",
       })
     ).rejects.toMatchObject({ code: "DETAILS_MISMATCH" });
+  });
+
+  it("reports a CRIF no-data response as NO_CREDIT_RECORD", async () => {
+    global.fetch.mockResolvedValue({
+      status: 422,
+      json: jest.fn().mockResolvedValue({
+        status: "error",
+        transaction_id: "TXN-PROD-TEST",
+        error_message: "No data found in CRIF,Please re-verify details",
+      }),
+    });
+
+    await expect(
+      bureauService.fetchCrif({
+        name: "Sample Person",
+        mobile: "9876543210",
+        remark: "CS123",
+      })
+    ).rejects.toMatchObject({ code: "NO_CREDIT_RECORD", noHit: true });
+  });
+
+  it("sends the order consent flag to CRIF", async () => {
+    global.fetch.mockResolvedValue({
+      status: 200,
+      json: jest.fn().mockResolvedValue({ status: "success", data: { credit_report: { HEADER: { STATUS: "SUCCESS" } } } }),
+    });
+
+    await bureauService.fetchCreditReport({
+      bureau: "crif",
+      firstName: "Sample",
+      lastName: "Person",
+      mobile: "9876543210",
+      consent: true,
+      orderId: "CS123",
+    });
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      "https://test.totalekyc.example/api/credit-report/individual/crif/v2/combine",
+      expect.objectContaining({
+        body: JSON.stringify({
+          name: "Sample Person",
+          mobile: "9876543210",
+          consent: true,
+          remark: "CS123",
+        }),
+      })
+    );
   });
 
   it("parses a successful Combine score even when historical trends contain no-hit labels", async () => {
