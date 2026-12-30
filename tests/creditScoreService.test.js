@@ -310,6 +310,8 @@ describe("credit score status report data", () => {
       status: "failed",
       paymentStatus: "success",
       failureCode: "REPORT_REQUEST_REJECTED",
+      message:
+        "Your payment was successful, but we could not prepare the credit report. Please do not pay again. Contact support with your order ID.",
     });
   });
 });

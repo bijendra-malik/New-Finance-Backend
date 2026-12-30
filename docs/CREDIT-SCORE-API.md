@@ -199,7 +199,7 @@ GET /api/credit-score/report/CS8F2C1D9A4B7E6F10/pdf
   "success": true, "orderId": "CS8F2C1D9A4B7E6F10", "status": "failed",
   "paymentStatus": "success", "failureCode": "REPORT_REQUEST_REJECTED",
   "bureau": "cibil", "amount": 99,
-  "message": "We could not fetch your credit report right now. If money was deducted, contact support with your order ID."
+  "message": "Your payment was successful, but we could not prepare the credit report. Please do not pay again. Contact support with your order ID."
 }
 ```
 

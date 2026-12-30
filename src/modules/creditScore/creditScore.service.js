@@ -583,7 +583,10 @@ const getStatus = async (orderId) => {
     return {
       ...base,
       failureCode: order.failureReason || null,
-      message: order.failureMessage || "The check could not be completed.",
+      message:
+        base.paymentStatus === "success"
+          ? "Your payment was successful, but we could not prepare the credit report. Please do not pay again. Contact support with your order ID."
+          : order.failureMessage || "The check could not be completed.",
     };
   }
 
