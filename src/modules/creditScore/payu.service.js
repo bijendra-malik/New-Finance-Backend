@@ -175,10 +175,6 @@ const verifyResponseHash = (body = {}) => {
 };
 
 module.exports = {
-  getPayuConfig,
-  callbackUrl,
-  buildRequestHash,
-  buildReverseHash,
   initiateParams,
   verifyResponseHash,
 };

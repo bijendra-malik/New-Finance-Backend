@@ -618,10 +618,7 @@ const getReportOrder = async (orderId) => {
 };
 
 module.exports = {
-  BUREAUS,
-  CONSENT_TEXT,
   resultUrl,
-  reportPdfUrl,
   getReportOrder,
   listProducts,
   createOrder,

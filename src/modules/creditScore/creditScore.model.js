@@ -92,6 +92,5 @@ const CreditScoreOrder = mongoose.model("CreditScoreOrder", creditScoreOrderSche
 
 module.exports = {
   CreditScoreOrder,
-  CREDIT_SCORE_BUREAUS,
   CREDIT_SCORE_STATUSES,
 };

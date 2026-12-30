@@ -48,4 +48,4 @@ const buildCreditReportPdf = async (order) => {
   return downloadReportPdf(order?.reportData);
 };
 
-module.exports = { buildCreditReportPdf, downloadReportPdf, reportPdfLink };
+module.exports = { buildCreditReportPdf, downloadReportPdf };

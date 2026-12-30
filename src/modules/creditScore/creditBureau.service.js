@@ -267,9 +267,7 @@ const fetchCrif = async ({ name, mobile, remark, consent = true }) => {
   const isNoHit =
     NO_HIT_PATTERN.test(headerStatus) || NO_HIT_PATTERN.test(providerMessage);
 
-  if (
-    isNoHit
-  ) {
+  if (isNoHit) {
     throw new CreditReportError("No credit record found for this mobile number.", {
       code: "NO_CREDIT_RECORD",
       noHit: true,
@@ -327,8 +325,6 @@ const fetchCreditReport = async (order) => {
 module.exports = {
   CreditReportError,
   fetchCreditReport,
-  fetchCibil,
   fetchCrif,
   scoreBand,
-  readScore,
 };
