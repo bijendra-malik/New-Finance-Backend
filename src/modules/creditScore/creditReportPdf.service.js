@@ -75,21 +75,6 @@ const formatDateTime = (value) => {
   return date.toLocaleString("en-IN");
 };
 
-const MONTHS = {
-  Jan: "01",
-  Feb: "02",
-  Mar: "03",
-  Apr: "04",
-  May: "05",
-  Jun: "06",
-  Jul: "07",
-  Aug: "08",
-  Sep: "09",
-  Oct: "10",
-  Nov: "11",
-  Dec: "12",
-};
-
 /* "Aug:2026,000/XXX" → { month: "Aug 2026", value: "000/XXX" } */
 const parsePaymentHistory = (raw) =>
   asText(raw)
@@ -122,6 +107,22 @@ const extractCrif = (reportData) => {
   const responses = asArray(report.RESPONSES?.RESPONSE);
   const inquiries = asArray(report["INQUIRY-HISTORY"]?.HISTORY);
   const employment = asArray(report["EMPLOYMENT-DETAILS"]?.["EMPLOYMENT-DETAIL"]);
+
+  /* Any extra summary blocks (group summary, additional summary etc.). */
+  const otherSummaries = [];
+  for (const [key, value] of Object.entries(summary)) {
+    if (["PRIMARY-ACCOUNTS-SUMMARY", "SECONDARY-ACCOUNTS-SUMMARY", "DERIVED-ATTRIBUTES"].includes(key)) continue;
+    if (!isObject(value)) continue;
+    const entries = Object.entries(value)
+      .filter(([, item]) => !isObject(item) && !Array.isArray(item) && clean(item) !== "")
+      .map(([label, item]) => [label.replace(/-/g, " "), clean(item)]);
+    if (entries.length) {
+      otherSummaries.push({
+        title: key.replace(/-/g, " ").toLowerCase().replace(/\b[a-z]/g, (char) => char.toUpperCase()),
+        entries,
+      });
+    }
+  }
 
   const variations = [];
   const variationNode = report["PERSONAL-INFO-VARIATION"] || {};
@@ -300,6 +301,7 @@ const extractCrif = (reportData) => {
           ["Status", loan["ACCOUNT-STATUS"]],
           ["Ownership", loan["OWNERSHIP-IND"]],
           ["Matched type", loan["MATCHED-TYPE"]],
+          ["Linked accounts", loan["LINKED-ACCOUNTS"]],
           ["Sanctioned / high credit", loan["DISBURSED-AMT"]],
           ["Current balance", loan["CURRENT-BAL"]],
           ["Installment", loan["INSTALLMENT-AMT"]],
@@ -334,6 +336,7 @@ const extractCrif = (reportData) => {
         paymentHistory: parsePaymentHistory(loan["COMBINED-PAYMENT-HISTORY"]),
       };
     }),
+    otherSummaries,
     enquiries: {
       headers: ["Date", "Credit grantor", "Purpose", "Amount", "Remark"],
       rows: inquiries.map((item) => [
@@ -344,7 +347,6 @@ const extractCrif = (reportData) => {
         clean(item?.REMARK),
       ]),
     },
-    raw: report,
   };
 };
 
@@ -379,8 +381,9 @@ const extractCibil = (reportData) => {
   const borrower = tlr?.Borrower;
   if (!isObject(tlr) || !isObject(borrower)) return null;
 
-  const nameParts = borrower.BorrowerName?.Name || {};
-  const scoreNode = asArray(borrower.CreditScore).find((item) => item && typeof item === "object") || {};
+  const nameParts = asArray(borrower.BorrowerName)[0]?.Name || {};
+  const scoreList = asArray(borrower.CreditScore).filter((item) => isObject(item));
+  const scoreNode = scoreList.find((item) => clean(item.riskScore)) || scoreList[0] || {};
   const factors = asArray(scoreNode.CreditScoreFactor)
     .map((item) => {
       const texts = asArray(item?.FactorText).map(asText);
@@ -427,17 +430,12 @@ const extractCibil = (reportData) => {
     };
   });
 
-  const employer = borrower.Employer;
-  const employment = employer
-    ? [
-        [
-          clean(employer.OccupationCode?.description || employer.OccupationCode?.symbol),
-          clean(employer.name),
-          formatDate(employer.dateReported),
-          clean(CIBIL_ACCOUNT_TYPES[clean(employer.account)] || employer.account),
-        ],
-      ]
-    : [];
+  const employment = asArray(borrower.Employer).map((employer) => [
+    clean(employer.OccupationCode?.description || employer.OccupationCode?.symbol),
+    clean(employer.name),
+    formatDate(employer.dateReported),
+    clean(CIBIL_ACCOUNT_TYPES[clean(employer.account)] || employer.account),
+  ]);
 
   const tradelines = asArray(tlr.TradeLinePartition).map((part) => {
     const trade = part?.Tradeline || {};
@@ -445,7 +443,7 @@ const extractCibil = (reportData) => {
     const typeSymbol = asText(part?.accountTypeSymbol || granted.AccountType?.symbol || granted.CreditType?.symbol);
     const accountType =
       clean(part?.accountTypeDescription) ||
-      clean(part?.Description) ||
+      clean(granted.AccountType?.description) ||
       CIBIL_ACCOUNT_TYPES[typeSymbol] ||
       (typeSymbol ? `Account type ${typeSymbol}` : "Credit Account");
     const closed = Boolean(clean(trade.dateClosed)) || /closed/i.test(clean(trade.OpenClosed?.description));
@@ -534,6 +532,7 @@ const extractCibil = (reportData) => {
     ["Date of birth", formatDate(borrower.Birth?.date)],
     ["Gender", borrower.Gender],
     ["Borrower key", borrower.borrowerKey],
+    ["Consumer statement", borrower.CreditStatement?.statement, true],
   ];
 
   return {
@@ -577,11 +576,11 @@ const extractCibil = (reportData) => {
     attributes: [],
     variations: [],
     accounts: tradelines,
+    otherSummaries: [],
     enquiries: {
-      headers: ["Date", "Member", "Amount", "Inquiry type"],
+      headers: ["Date", "Member", "Amount", "Inquiry code"],
       rows: enquiries,
     },
-    raw: { asset, tlr, borrower },
   };
 };
 
@@ -649,9 +648,11 @@ const buildCreditReportPdf = (order) =>
       };
 
       const subHeading = (title) => {
-        ensureSpace(20);
+        doc.font("Helvetica-Bold").fontSize(9.5);
+        const height = doc.heightOfString(title, { width: pageWidth() });
+        ensureSpace(height + 16);
         doc.moveDown(0.2);
-        doc.font("Helvetica-Bold").fontSize(9.5).fillColor(COLORS.brandDark).text(title, { width: pageWidth() });
+        doc.fillColor(COLORS.brandDark).text(title, { width: pageWidth() });
         doc.moveDown(0.25);
       };
 
@@ -667,13 +668,18 @@ const buildCreditReportPdf = (order) =>
           .filter(([, value]) => value);
         if (!cleanPairs.length) return;
         const gap = 14;
-        const labelHeight = doc.font("Helvetica").fontSize(7.5).heightOfString("X");
         let index = 0;
         while (index < cleanPairs.length) {
           const first = cleanPairs[index];
           const span = first[2] ? 1 : Math.min(columns, cleanPairs.length - index);
           const row = first[2] ? [first] : cleanPairs.slice(index, index + span);
           const colWidth = first[2] ? pageWidth() : (pageWidth() - gap * (columns - 1)) / columns;
+          /* Label lamba ho to wrap hota hai, isliye label height bhi measure karo. */
+          const labelHeight = Math.max(
+            ...row.map(([label]) =>
+              doc.font("Helvetica-Bold").fontSize(7.5).heightOfString(label.toUpperCase(), { width: colWidth })
+            )
+          );
           const valueHeight = Math.max(
             ...row.map(([, value]) =>
               doc.font("Helvetica").fontSize(9.5).heightOfString(value, { width: colWidth })
@@ -853,8 +859,13 @@ const buildCreditReportPdf = (order) =>
         }
 
         if (report.attributes?.some(([, value]) => asText(value))) {
-          sectionBar("Perform Attributes");
+          sectionBar(bureauName.startsWith("CIBIL") ? "Derived Attributes" : "Perform Attributes");
           keyValueGrid(report.attributes, 3);
+        }
+
+        for (const extra of report.otherSummaries || []) {
+          sectionBar(extra.title);
+          keyValueGrid(extra.entries, 3);
         }
 
         if (report.variations?.length) {
