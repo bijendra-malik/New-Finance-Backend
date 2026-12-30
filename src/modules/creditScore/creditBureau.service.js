@@ -24,12 +24,21 @@ const CRIF_PATH = "/api/credit-report/individual/crif/v2/combine";
 const NO_HIT_PATTERN = /no[\s_-]?hit|no data found|no record|does not have any credit history/i;
 
 class CreditReportError extends Error {
-  constructor(message, { code = "REPORT_FETCH_FAILED", statusCode = 502, noHit = false } = {}) {
+  constructor(
+    message,
+    {
+      code = "REPORT_FETCH_FAILED",
+      statusCode = 502,
+      noHit = false,
+      providerDiagnostic = null,
+    } = {}
+  ) {
     super(message);
     this.name = "CreditReportError";
     this.code = code;
     this.statusCode = statusCode;
     this.noHit = noHit;
+    this.providerDiagnostic = providerDiagnostic;
   }
 }
 
@@ -107,30 +116,73 @@ const totalEkycRequest = async (path, body) => {
   return { status: response.status, json };
 };
 
+const providerResponseText = (json) =>
+  [
+    json?.message,
+    json?.error,
+    json?.error_description,
+    json?.detail,
+    json?.data?.message,
+    json?.data?.error,
+    json?.data?.error_description,
+  ]
+    .filter((value) => typeof value === "string")
+    .join(" ");
+
+const providerDiagnostic = (provider, status, json) => {
+  const serialized = JSON.stringify(json ?? null);
+  return {
+    provider,
+    httpStatus: status,
+    response:
+      serialized.length <= 10000
+        ? json ?? null
+        : { truncated: true, responseText: serialized.slice(0, 10000) },
+  };
+};
+
 const httpFailure = (status, json, provider, isNoHit = false) => {
-  if (isNoHit || NO_HIT_PATTERN.test(JSON.stringify(json ?? {}))) {
+  const providerText = providerResponseText(json);
+  const diagnostic = providerDiagnostic(provider, status, json);
+
+  if (isNoHit || NO_HIT_PATTERN.test(providerText)) {
     return new CreditReportError("No credit record found for this mobile number.", {
       code: "NO_CREDIT_RECORD",
       noHit: true,
       statusCode: 422,
+      providerDiagnostic: diagnostic,
     });
+  }
+
+  if (
+    (status === 400 || status === 422) &&
+    /(?:\bname\b|\bmobile\b|\bphone\b).{0,50}\b(?:mismatch|not match|incorrect)\b|\b(?:mismatch|not match|incorrect)\b.{0,50}(?:\bname\b|\bmobile\b|\bphone\b)/i.test(
+      providerText
+    )
+  ) {
+    return new CreditReportError(
+      "The name and mobile number did not match the credit bureau record.",
+      { code: "DETAILS_MISMATCH", statusCode: 400, providerDiagnostic: diagnostic }
+    );
   }
 
   if (status === 400 || status === 422) {
     return new CreditReportError(
-      "The name and mobile number did not match the credit bureau record.",
-      { code: "DETAILS_MISMATCH", statusCode: 400 }
+      `${provider} rejected the report request. Check the submitted details and try again.`,
+      { code: "REPORT_REQUEST_REJECTED", statusCode: 400, providerDiagnostic: diagnostic }
     );
   }
 
   if (status === 401 || status === 403) {
     return new CreditReportError(`${provider} authentication failed on the credit bureau`, {
       code: "REPORT_AUTH_FAILED",
+      providerDiagnostic: diagnostic,
     });
   }
 
   return new CreditReportError(`${provider} report request failed (status ${status})`, {
     code: "REPORT_FETCH_FAILED",
+    providerDiagnostic: diagnostic,
   });
 };
 
@@ -197,6 +249,7 @@ const fetchCrif = async ({ name, mobile, remark }) => {
   if (!report || typeof report !== "object") {
     throw new CreditReportError("CRIF returned an unsupported response format.", {
       code: "REPORT_BAD_RESPONSE",
+      providerDiagnostic: providerDiagnostic("CRIF", status, json),
     });
   }
   const headerStatus = String(report?.HEADER?.STATUS || "").toUpperCase();
@@ -218,12 +271,14 @@ const fetchCrif = async ({ name, mobile, remark }) => {
       code: "NO_CREDIT_RECORD",
       noHit: true,
       statusCode: 422,
+      providerDiagnostic: providerDiagnostic("CRIF", status, json),
     });
   }
 
   if (headerStatus && headerStatus !== "SUCCESS") {
     throw new CreditReportError("CRIF returned an unsuccessful report status.", {
       code: "REPORT_FETCH_FAILED",
+      providerDiagnostic: providerDiagnostic("CRIF", status, json),
     });
   }
 

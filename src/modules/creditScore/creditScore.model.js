@@ -9,8 +9,8 @@ Flow: form → POST /api/credit-score/order → PayU checkout → callback
 Har order ek hi credit report call karta hai, isliye `reportClaimedAt`
 atomic claim ke liye hai (duplicate callback par dobara report nahi mangti).
 
-PII (naam, mobile, email) sirf DB me rehti hai — public status API me
-sirf masked/score fields jaate hain.
+Ready status API returns the saved bureau report by order ID after verified
+payment and consent; treat the order ID as a credential.
 ==========================================
 */
 
@@ -72,8 +72,10 @@ const creditScoreOrderSchema = new mongoose.Schema(
     referenceId: { type: String, default: "" },
     reportTransactionId: { type: String, default: "" },
     reportUrl: { type: String, default: "" },
-    /* Bureau ka poora raw report response (CIBIL / CRIF JSON) — sirf admin route par. */
+    /* Full CIBIL / CRIF response; status API par sirf verified ready orders me. */
     reportData: { type: mongoose.Schema.Types.Mixed, default: null },
+    /* Provider failure body — only exposed through super-admin order details. */
+    providerDiagnostic: { type: mongoose.Schema.Types.Mixed, default: null },
 
     failureReason: { type: String, default: "" },
     failureMessage: { type: String, default: "" },

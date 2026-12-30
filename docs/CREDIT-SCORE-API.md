@@ -206,6 +206,7 @@ Messages:
 - `Payment was not completed.`
 - `No credit record found for this mobile number.`
 - `The name and mobile number did not match the credit bureau record.`
+- For other bureau request rejections, a generic report-fetch message is returned; inspect the super-admin order details for provider diagnostics.
 - `We could not fetch your credit report right now. If money was deducted, contact support with your order ID.`
 
 **Errors:** `404` order nahi mila, `429` rate limit (120/min per IP).
@@ -263,7 +264,7 @@ Authorization: Bearer <super-admin-token>
 ```
 
 Order details (customer, payment proof, report result, failure reason, retry
-state) dekhne ke liye ye call karo:
+state, and provider error diagnostics when available) dekhne ke liye ye call karo:
 
 ```http
 GET /api/admin/credit-score-orders/CS88A28B9458B9663F
@@ -274,7 +275,9 @@ Ye `404` deta hai agar order nahi mila. Response me `canRetry` batata hai ki
 order retry ke liye eligible hai ya nahi. `reportUrl` hamari apni PDF report ka
 link hai aur `reportData` bureau ka poora raw response JSON hai (CIBIL / CRIF —
 customer, accounts, inquiries, score, sab). Ready order ka `reportData` public
-status API par bhi order ID se milta hai; keep order IDs private.
+status API par bhi order ID se milta hai; keep order IDs private. Future
+provider errors may include `providerDiagnostic` with the HTTP status and
+provider response body. It is not exposed by the public status endpoint.
 
 ```http
 POST /api/admin/credit-score-orders/CS88A28B9458B9663F/retry-report

@@ -49,6 +49,50 @@ describe("CRIF V2 Combine request", () => {
     );
   });
 
+  it("does not label every CRIF 400/422 response as a name/mobile mismatch", async () => {
+    const providerResponse = {
+      status: "error",
+      message: "Invalid mobile format",
+    };
+    global.fetch.mockResolvedValue({
+      status: 422,
+      json: jest.fn().mockResolvedValue(providerResponse),
+    });
+
+    await expect(
+      bureauService.fetchCrif({
+        name: "Sample Person",
+        mobile: "9876543210",
+        remark: "CS123",
+      })
+    ).rejects.toMatchObject({
+      code: "REPORT_REQUEST_REJECTED",
+      providerDiagnostic: {
+        provider: "CRIF",
+        httpStatus: 422,
+        response: providerResponse,
+      },
+    });
+  });
+
+  it("labels a CRIF response as mismatch only when its message explicitly says so", async () => {
+    global.fetch.mockResolvedValue({
+      status: 422,
+      json: jest.fn().mockResolvedValue({
+        status: "error",
+        message: "Name and mobile number did not match",
+      }),
+    });
+
+    await expect(
+      bureauService.fetchCrif({
+        name: "Sample Person",
+        mobile: "9876543210",
+        remark: "CS123",
+      })
+    ).rejects.toMatchObject({ code: "DETAILS_MISMATCH" });
+  });
+
   it("parses a successful Combine score even when historical trends contain no-hit labels", async () => {
     const responseJson = {
       status: "success",

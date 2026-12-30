@@ -13,7 +13,7 @@ Credit score service (website "Know Your Score")
   1) listProducts()        — CIBIL / CRIF + price (env se, default 99 / 49)
   2) createOrder()         — consent record + PayU form params
   3) handlePayuCallback()  — hash verify → payment OK tabhi report call
-  4) getStatus()           — frontend polling (score / band / failed message)
+  4) getStatus()           — frontend polling (report JSON / failed message)
 
 Paisa aur report ka rule: report API sirf verified payment ke baad chalti hai,
 aur ek order par sirf ek baar (atomic claim).
@@ -245,7 +245,11 @@ const fetchAndSaveReport = async (order) => {
           ? "The name and mobile number did not match the credit bureau record."
           : "We could not fetch your credit report right now. If money was deducted, contact support with your order ID.";
 
-    await failOrder(order, { reason, message });
+    await failOrder(order, {
+      reason,
+      message,
+      extra: error.providerDiagnostic ? { providerDiagnostic: error.providerDiagnostic } : {},
+    });
   }
 };
 
@@ -467,8 +471,8 @@ const listAdminOrders = async (query = {}) => {
 };
 
 /*
-Admin order details — full record, including customer PII and payment proof.
-Only exposed on the super-admin route (never on the public status API).
+Admin order details — full record, including customer PII, provider diagnostics,
+and payment proof. Only exposed on the super-admin route.
 */
 const getAdminOrderDetails = async (orderId) => {
   const id = text(orderId).toUpperCase();
@@ -505,6 +509,7 @@ const getAdminOrderDetails = async (orderId) => {
     referenceId: order.referenceId || "",
     reportUrl: reportPdfUrl(order.orderId),
     reportData: order.reportData ?? null,
+    providerDiagnostic: order.providerDiagnostic ?? null,
     failureReason: order.failureReason || "",
     failureMessage: order.failureMessage || "",
     canRetry: isRetryEligible(order),
