@@ -83,6 +83,18 @@ const websiteBase = () =>
     .trim()
     .replace(/\/+$/, "");
 
+/* Apni PDF report ka public URL (bureau ke external link ki jagah). */
+const reportPdfUrl = (orderId) => {
+  const base = String(
+    process.env.BACKEND_URL ||
+      process.env.RENDER_EXTERNAL_URL ||
+      `http://localhost:${process.env.PORT || 5000}`
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  return `${base}/api/credit-score/report/${encodeURIComponent(orderId)}/pdf`;
+};
+
 /* Frontend ka result page — PayU ke baad user yahan wapas aata hai. */
 const resultUrl = (orderId) => {
   const base = websiteBase();
@@ -491,7 +503,7 @@ const getAdminOrderDetails = async (orderId) => {
     score: order.score ?? null,
     band: order.band?.label ? { key: order.band.key || "", label: order.band.label } : null,
     referenceId: order.referenceId || "",
-    reportUrl: order.reportUrl || "",
+    reportUrl: reportPdfUrl(order.orderId),
     reportData: order.reportData ?? null,
     failureReason: order.failureReason || "",
     failureMessage: order.failureMessage || "",
@@ -544,7 +556,7 @@ const getStatus = async (orderId) => {
       band: order.band?.label ? { key: order.band.key || "", label: order.band.label } : null,
       provider: order.provider || bureauConfig(order.bureau)?.provider || "",
       checkedAt: order.checkedAt || null,
-      reportUrl: order.reportUrl || null,
+      reportUrl: reportPdfUrl(order.orderId),
     };
   }
 
@@ -558,10 +570,25 @@ const getStatus = async (orderId) => {
   return base;
 };
 
+/* PDF endpoint ke liye order — sirf ready order ka report banta hai. */
+const getReportOrder = async (orderId) => {
+  const id = text(orderId).toUpperCase();
+  if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
+
+  const order = await CreditScoreOrder.findOne({ orderId: id }).lean();
+  if (!order) throw notFound("Order not found");
+  if (order.status !== "ready") {
+    throw notFound("The credit report is not ready for this order yet.");
+  }
+  return order;
+};
+
 module.exports = {
   BUREAUS,
   CONSENT_TEXT,
   resultUrl,
+  reportPdfUrl,
+  getReportOrder,
   listProducts,
   createOrder,
   handlePayuCallback,

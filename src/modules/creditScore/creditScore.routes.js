@@ -28,4 +28,7 @@ router.post("/payu/callback", controller.payuCallback);
 
 router.get("/status/:orderId", creditScoreStatusLimiter, controller.status);
 
+/* Apni PDF report (bureau ke link par redirect nahi). */
+router.get("/report/:orderId/pdf", creditScoreStatusLimiter, controller.reportPdf);
+
 module.exports = router;

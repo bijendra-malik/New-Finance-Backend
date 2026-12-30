@@ -167,8 +167,17 @@ curl -s https://new-finance-back.onrender.com/api/credit-score/status/CS8F2C1D9A
   "band": { "key": "excellent", "label": "Excellent" },
   "provider": "CIBIL",
   "checkedAt": "2026-12-25T10:12:00.000Z",
-  "reportUrl": "https://...signed-pdf-link..."
+  "reportUrl": "https://new-finance-back.onrender.com/api/credit-score/report/CS8F2C1D9A4B7E6F10/pdf"
 }
+```
+
+`reportUrl` hamari apni PDF report ka link hai (bureau ke external link par
+redirect nahi hota). Ye PDF order aur saved bureau response se banti hai:
+Personal Details, Payment Details, Report Summary, Accounts Summary, Loan
+Accounts, Enquiries, Employment Details, Score History.
+
+```http
+GET /api/credit-score/report/CS8F2C1D9A4B7E6F10/pdf
 ```
 
 - `score` `null` ho sakta hai (record mila par bureau me score nahi) — "—" dikhao.
@@ -252,10 +261,10 @@ Authorization: Bearer <super-admin-token>
 ```
 
 Ye `404` deta hai agar order nahi mila. Response me `canRetry` batata hai ki
-order retry ke liye eligible hai ya nahi. `reportUrl` bureau ka signed PDF link
-hai (link expire ho sakta hai) aur `reportData` bureau ka poora raw response
-JSON hai (CIBIL / CRIF — customer, accounts, inquiries, score, sab). Customer
-PII sirf is super-admin route par aati hai, public status API par nahi.
+order retry ke liye eligible hai ya nahi. `reportUrl` hamari apni PDF report ka
+link hai aur `reportData` bureau ka poora raw response JSON hai (CIBIL / CRIF —
+customer, accounts, inquiries, score, sab). Customer PII sirf is super-admin
+route par aati hai, public status API par nahi.
 
 ```http
 POST /api/admin/credit-score-orders/CS88A28B9458B9663F/retry-report

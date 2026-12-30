@@ -1,4 +1,5 @@
 const service = require("./creditScore.service");
+const { buildCreditReportPdf } = require("./creditReportPdf.service");
 const logger = require("../../utils/logger");
 
 /*
@@ -56,6 +57,22 @@ exports.payuCallback = async (req, res) => {
       success: false,
       message: error.message || "Payment callback failed",
     });
+  }
+};
+
+/* Apni report PDF — order ID unguessable hai, isliye status ki tarah public. */
+exports.reportPdf = async (req, res, next) => {
+  try {
+    const order = await service.getReportOrder(req.params.orderId);
+    const pdf = await buildCreditReportPdf(order);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="indexia-credit-report-${order.orderId}.pdf"`
+    );
+    res.send(pdf);
+  } catch (error) {
+    next(error);
   }
 };
 
