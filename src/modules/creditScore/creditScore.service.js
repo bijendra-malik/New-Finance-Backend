@@ -214,7 +214,7 @@ const fetchAndSaveReport = async (order) => {
 
     const band = bureau.scoreBand(report.score);
     /* Bureau PDF link 1 hour me expire hota hai — turant download karke save karo. */
-    const reportPdf = await downloadReportPdf(report.reportData).catch(() => null);
+    const reportPdf = await downloadReportPdf(report.reportData);
     if (!reportPdf) logger.warn(`Credit report PDF not downloaded for order ${order.orderId}`);
 
     await CreditScoreOrder.findOneAndUpdate(
@@ -603,7 +603,8 @@ const getReportOrder = async (orderId) => {
   const id = text(orderId).toUpperCase();
   if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
 
-  const order = await CreditScoreOrder.findOne({ orderId: id }).select("+reportPdf").lean();
+  /* .lean() nahi — warna Buffer field BSON Binary ban jaata hai. */
+  const order = await CreditScoreOrder.findOne({ orderId: id }).select("+reportPdf");
   if (
     !order ||
     order.status !== "ready" ||

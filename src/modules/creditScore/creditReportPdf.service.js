@@ -20,7 +20,11 @@ const reportPdfLink = (reportData) => {
     data.cibilData?.credit_report_link,
     data.cibilData?.pdf_link,
   ];
-  return candidates.find((value) => typeof value === "string" && /^https?:\/\//i.test(value.trim())) || "";
+  for (const value of candidates) {
+    const link = typeof value === "string" ? value.trim() : "";
+    if (/^https?:\/\//i.test(link)) return link;
+  }
+  return "";
 };
 
 /* Link se PDF bytes download karo. PDF na mile to null. */
