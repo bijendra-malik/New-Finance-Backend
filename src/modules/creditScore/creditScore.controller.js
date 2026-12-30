@@ -64,6 +64,11 @@ exports.reportPdf = async (req, res, next) => {
   try {
     const order = await service.getReportOrder(req.params.orderId);
     const pdf = await buildCreditReportPdf(order);
+    if (!pdf) {
+      const error = new Error("Report PDF is not available for this order.");
+      error.statusCode = 404;
+      throw error;
+    }
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",

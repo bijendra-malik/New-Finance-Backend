@@ -182,9 +182,10 @@ by bureau. Treat the order ID as a secret because this public endpoint does not
 require customer login or OTP.
 
 `reportUrl` hamari apni PDF report ka link hai (bureau ke external link par
-redirect nahi hota). Ye PDF order aur saved bureau response se banti hai:
-Personal Details, Payment Details, Report Summary, Accounts Summary, Loan
-Accounts, Enquiries, Employment Details, Score History.
+redirect nahi hota). Bureau response (CIBIL / CRIF) me jo `credit_report_link`
+aata hai, wo PDF report fetch hote hi download karke order me save kar lete hain,
+kyunki wo link sirf 1 hour valid rehta hai. PDF endpoint wahi saved PDF bhejta
+hai. Agar order me PDF save nahi hua (ya link expire ho gaya), to 404 milta hai.
 
 ```http
 GET /api/credit-score/report/CS8F2C1D9A4B7E6F10/pdf

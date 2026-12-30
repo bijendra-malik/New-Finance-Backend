@@ -74,6 +74,8 @@ const creditScoreOrderSchema = new mongoose.Schema(
     reportUrl: { type: String, default: "" },
     /* Full CIBIL / CRIF response; status API par sirf verified ready orders me. */
     reportData: { type: mongoose.Schema.Types.Mixed, default: null },
+    /* Bureau PDF report bytes (link 1 hour me expire hota hai, isliye save karte hain). */
+    reportPdf: { type: Buffer, default: null, select: false },
     /* Provider failure body — only exposed through super-admin order details. */
     providerDiagnostic: { type: mongoose.Schema.Types.Mixed, default: null },
 

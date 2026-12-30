@@ -227,7 +227,7 @@ const fetchCibil = async ({ firstName, lastName, mobileNumber, remark }) => {
     referenceId: String(responseNode?.ResponseKey || asset?.AssetId || json?.transaction_id || ""),
     transactionId: String(json?.transaction_id || ""),
     reportUrl: String(
-      data?.htmlUrl || findDeepValue(data, ["credit_report_link", "pdf_link"]) || ""
+      data?.credit_report_link || data?.pdf_link || data?.htmlUrl || findDeepValue(data, ["credit_report_link", "pdf_link"]) || ""
     ),
     reportData: json,
   };

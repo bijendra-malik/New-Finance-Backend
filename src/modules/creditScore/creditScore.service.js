@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const { CreditScoreOrder, CREDIT_SCORE_STATUSES } = require("./creditScore.model");
 const payu = require("./payu.service");
 const bureau = require("./creditBureau.service");
+const { downloadReportPdf } = require("./creditReportPdf.service");
 const logger = require("../../utils/logger");
 const { isValidEmail } = require("../../utils/validators");
 
@@ -212,6 +213,9 @@ const fetchAndSaveReport = async (order) => {
     }
 
     const band = bureau.scoreBand(report.score);
+    /* Bureau PDF link 1 hour me expire hota hai — turant download karke save karo. */
+    const reportPdf = await downloadReportPdf(report.reportData).catch(() => null);
+    if (!reportPdf) logger.warn(`Credit report PDF not downloaded for order ${order.orderId}`);
 
     await CreditScoreOrder.findOneAndUpdate(
       { _id: order._id, status: "processing" },
@@ -225,6 +229,7 @@ const fetchAndSaveReport = async (order) => {
           reportTransactionId: report.transactionId || "",
           reportUrl: report.reportUrl || "",
           reportData: report.reportData || null,
+          reportPdf: reportPdf || null,
           checkedAt: new Date(),
           failureReason: "",
           failureMessage: "",
@@ -598,7 +603,7 @@ const getReportOrder = async (orderId) => {
   const id = text(orderId).toUpperCase();
   if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
 
-  const order = await CreditScoreOrder.findOne({ orderId: id }).lean();
+  const order = await CreditScoreOrder.findOne({ orderId: id }).select("+reportPdf").lean();
   if (
     !order ||
     order.status !== "ready" ||
