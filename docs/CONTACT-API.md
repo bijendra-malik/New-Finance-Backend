@@ -193,15 +193,17 @@ VITE_API_BASE_URL=https://<your-backend-host>
 
 Backend `FRONTEND_URL` aur `ADMIN_URL` origins allow karta hai (`src/app.js`).
 Non-production runs also allow the local admin origin `http://localhost:5174`.
-Deployed backend ke env me website ka origin hona chahiye, warna browser me
-`CORS policy` error aayega:
+Deployed backend ke Render environment me dono deployed origins set karein;
+local `.env` values production par apply nahi hoti:
 
 ```
 FRONTEND_URL=https://indexia-finance-web.vercel.app
+ADMIN_URL=https://indexia-finance-admin-dashbord.vercel.app
 ```
 
-(local website testing ke liye `http://localhost:5173` jaisa origin
-`FRONTEND_URL` me set karein.)
+`ADMIN_URL` me Vercel admin dashboard ka exact origin set hona chahiye (scheme
+ke saath, trailing slash ke bina). Local website/admin testing ke liye local
+`.env` me unke localhost origins configure karein.
 
 ---
 
