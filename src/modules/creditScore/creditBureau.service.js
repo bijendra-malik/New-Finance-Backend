@@ -180,9 +180,7 @@ const fetchCibil = async ({ firstName, lastName, mobileNumber, remark }) => {
 };
 
 /*
-CRIF response parser — expected legacy report fields:
-data.credit_report.SCORES.SCORE["SCORE-VALUE"]
-(SCORE object ya array dono ho sakta hai.)
+CRIF V2 Combine — score: data.credit_report.SCORES.SCORE["SCORE-VALUE"].
 */
 const fetchCrif = async ({ name, mobile, remark }) => {
   const { status, json } = await totalEkycRequest(CRIF_PATH, {
@@ -202,15 +200,30 @@ const fetchCrif = async ({ name, mobile, remark }) => {
     });
   }
   const headerStatus = String(report?.HEADER?.STATUS || "").toUpperCase();
+  const providerMessage = [
+    json?.message,
+    json?.error,
+    data?.message,
+    report?.HEADER?.MESSAGE,
+  ]
+    .filter((value) => typeof value === "string")
+    .join(" ");
+  const isNoHit =
+    NO_HIT_PATTERN.test(headerStatus) || NO_HIT_PATTERN.test(providerMessage);
 
   if (
-    (headerStatus && headerStatus !== "SUCCESS") ||
-    NO_HIT_PATTERN.test(JSON.stringify(data ?? {}))
+    isNoHit
   ) {
     throw new CreditReportError("No credit record found for this mobile number.", {
       code: "NO_CREDIT_RECORD",
       noHit: true,
       statusCode: 422,
+    });
+  }
+
+  if (headerStatus && headerStatus !== "SUCCESS") {
+    throw new CreditReportError("CRIF returned an unsuccessful report status.", {
+      code: "REPORT_FETCH_FAILED",
     });
   }
 

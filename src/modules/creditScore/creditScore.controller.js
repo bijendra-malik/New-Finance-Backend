@@ -60,7 +60,6 @@ exports.payuCallback = async (req, res) => {
   }
 };
 
-/* Apni report PDF — order ID unguessable hai, isliye status ki tarah public. */
 exports.reportPdf = async (req, res, next) => {
   try {
     const order = await service.getReportOrder(req.params.orderId);

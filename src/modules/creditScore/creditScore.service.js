@@ -533,7 +533,7 @@ const deleteAdminOrder = async (orderId) => {
   return { orderId: id, deleted: true };
 };
 
-/* Frontend polling response — PII kabhi nahi (sirf order meta + score). */
+/* Frontend polling response — complete bureau JSON sirf verified paid ready order par. */
 const getStatus = async (orderId) => {
   const id = text(orderId);
   if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
@@ -557,6 +557,12 @@ const getStatus = async (orderId) => {
       provider: order.provider || bureauConfig(order.bureau)?.provider || "",
       checkedAt: order.checkedAt || null,
       reportUrl: reportPdfUrl(order.orderId),
+      reportData:
+        order.payuStatus === "success" &&
+        order.payuHashVerified === true &&
+        order.consent === true
+          ? order.reportData ?? null
+          : null,
     };
   }
 
@@ -570,15 +576,20 @@ const getStatus = async (orderId) => {
   return base;
 };
 
-/* PDF endpoint ke liye order — sirf ready order ka report banta hai. */
+/* PDF endpoint ke liye order — sirf verified, paid, ready order ka report. */
 const getReportOrder = async (orderId) => {
   const id = text(orderId).toUpperCase();
   if (!ORDER_ID_PATTERN.test(id)) throw notFound("Order not found");
 
   const order = await CreditScoreOrder.findOne({ orderId: id }).lean();
-  if (!order) throw notFound("Order not found");
-  if (order.status !== "ready") {
-    throw notFound("The credit report is not ready for this order yet.");
+  if (
+    !order ||
+    order.status !== "ready" ||
+    order.payuStatus !== "success" ||
+    order.payuHashVerified !== true ||
+    order.consent !== true
+  ) {
+    throw notFound("Order not found");
   }
   return order;
 };

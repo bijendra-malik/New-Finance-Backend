@@ -48,4 +48,49 @@ describe("CRIF V2 Combine request", () => {
       })
     );
   });
+
+  it("parses a successful Combine score even when historical trends contain no-hit labels", async () => {
+    const responseJson = {
+      status: "success",
+      transaction_id: "TXN-PROD-REDACTED",
+      data: {
+        credit_report: {
+          HEADER: {
+            STATUS: "SUCCESS",
+            "REPORT-ID": "REPORT-REDACTED",
+          },
+          TRENDS: {
+            DESCRIPTION: "No Hit|No Hit",
+          },
+          SCORES: {
+            SCORE: {
+              "SCORE-TYPE": "REDACTED",
+              "SCORE-VALUE": "744",
+            },
+          },
+        },
+        credit_report_link: "https://provider.example/report.pdf?signature=REDACTED",
+      },
+    };
+    global.fetch.mockResolvedValue({
+      status: 200,
+      json: jest.fn().mockResolvedValue(responseJson),
+    });
+
+    await expect(
+      bureauService.fetchCrif({
+        name: "Redacted Customer",
+        mobile: "0000000000",
+        remark: "CS123",
+      })
+    ).resolves.toMatchObject({
+      hit: true,
+      score: 744,
+      provider: "CRIF High Mark",
+      referenceId: "REPORT-REDACTED",
+      transactionId: "TXN-PROD-REDACTED",
+      reportUrl: "https://provider.example/report.pdf?signature=REDACTED",
+      reportData: responseJson,
+    });
+  });
 });

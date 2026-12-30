@@ -221,3 +221,74 @@ describe("paid credit report retry", () => {
     expect(CreditScoreOrder.findOneAndUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe("credit score status report data", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    CreditScoreOrder.findOne.mockReset();
+  });
+
+  it.each([
+    ["cibil", { status: "success", data: { cibilData: { score: 761 } } }],
+    ["crif", { status: "success", data: { credit_report: { SCORES: { SCORE: 744 } } } }],
+  ])("returns the complete %s provider response on a ready paid order", async (bureau, reportData) => {
+    const order = {
+      orderId: "CS1234567890ABCDEF",
+      bureau,
+      status: "ready",
+      amount: 99,
+      payuStatus: "success",
+      payuHashVerified: true,
+      consent: true,
+      reportData,
+    };
+    CreditScoreOrder.findOne.mockReturnValue({
+      lean: jest.fn().mockResolvedValue(order),
+    });
+
+    await expect(creditScoreService.getStatus(order.orderId)).resolves.toMatchObject({
+      status: "ready",
+      reportData,
+    });
+  });
+
+  it.each([
+    ["payment not successful", "failed", true, true],
+    ["payment hash not verified", "success", false, true],
+    ["consent is missing", "success", true, false],
+  ])("does not expose provider data when %s", async (_reason, payuStatus, payuHashVerified, consent) => {
+    CreditScoreOrder.findOne.mockReturnValue({
+      lean: jest.fn().mockResolvedValue({
+        orderId: "CS1234567890ABCDEF",
+        bureau: "cibil",
+        status: "ready",
+        payuStatus,
+        payuHashVerified,
+        consent,
+        reportData: { sensitive: true },
+      }),
+    });
+
+    await expect(creditScoreService.getStatus("CS1234567890ABCDEF")).resolves.toMatchObject({
+      status: "ready",
+      reportData: null,
+    });
+  });
+
+  it("does not include report data in a non-ready status", async () => {
+    CreditScoreOrder.findOne.mockReturnValue({
+      lean: jest.fn().mockResolvedValue({
+        orderId: "CS1234567890ABCDEF",
+        bureau: "cibil",
+        status: "processing",
+        payuStatus: "success",
+        payuHashVerified: true,
+        consent: true,
+        reportData: { sensitive: true },
+      }),
+    });
+
+    const result = await creditScoreService.getStatus("CS1234567890ABCDEF");
+    expect(result).not.toHaveProperty("reportData");
+  });
+});

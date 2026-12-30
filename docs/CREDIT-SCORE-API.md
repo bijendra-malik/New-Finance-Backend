@@ -37,13 +37,14 @@ Price backend env se aata hai. Badalna ho to env change karo — frontend ko `GE
 6. Backend browser ko redirect karta hai:
    https://indexia-finance-web.vercel.app/know-your-score/verify?orderId=<orderId>
 7. Verification page har 2.5 s par GET /status/:orderId poll kare:
-   pending_payment / processing → ready (score + band) | failed (message)
+   pending_payment / processing → ready (score + band + full bureau JSON) | failed (message)
 ```
 
 **Zaroori:**
 - `payuParams` ko waise hi bhejo jaisa mila hai — koi field badlo mat, warna hash fail hoga.
 - Report call payment ke **baad** hoti hai. Payment cancel/fail ho to koi report call nahi hoti.
-- `orderId` unguessable hai (`CS` + 16 hex). Isi se status milta hai.
+- `orderId` (`CS` + 16 hex) se status aur ready hone par full report milta hai.
+  Order ID ko private rakhein; jiske paas ID hai woh report dekh/download kar sakta hai.
 - Result page refresh/reload par bhi chalta hai — `orderId` URL query me hai.
 
 ---
@@ -142,7 +143,9 @@ Report call:
 
 ## 5) GET /status/:orderId
 
-Verification page polling ke liye. PII nahi jaati (naam/mobile/email nahi).
+Verification page polling ke liye. Ready response me full provider JSON hai,
+jisme sensitive customer, account aur credit-history data ho sakta hai. Status
+aur PDF access order ID se hai; login/OTP nahi lagta.
 
 ```bash
 curl -s https://new-finance-back.onrender.com/api/credit-score/status/CS8F2C1D9A4B7E6F10
@@ -170,6 +173,13 @@ curl -s https://new-finance-back.onrender.com/api/credit-score/status/CS8F2C1D9A
   "reportUrl": "https://new-finance-back.onrender.com/api/credit-score/report/CS8F2C1D9A4B7E6F10/pdf"
 }
 ```
+
+The response also includes `reportData`, the complete saved response object
+from the selected bureau (CIBIL or CRIF), not a summary or a newly fetched
+report. It is returned only when the order is ready, payment success/hash
+verification are recorded, and consent is present. The exact JSON shape varies
+by bureau. Treat the order ID as a secret because this public endpoint does not
+require customer login or OTP.
 
 `reportUrl` hamari apni PDF report ka link hai (bureau ke external link par
 redirect nahi hota). Ye PDF order aur saved bureau response se banti hai:
@@ -263,8 +273,8 @@ Authorization: Bearer <super-admin-token>
 Ye `404` deta hai agar order nahi mila. Response me `canRetry` batata hai ki
 order retry ke liye eligible hai ya nahi. `reportUrl` hamari apni PDF report ka
 link hai aur `reportData` bureau ka poora raw response JSON hai (CIBIL / CRIF —
-customer, accounts, inquiries, score, sab). Customer PII sirf is super-admin
-route par aati hai, public status API par nahi.
+customer, accounts, inquiries, score, sab). Ready order ka `reportData` public
+status API par bhi order ID se milta hai; keep order IDs private.
 
 ```http
 POST /api/admin/credit-score-orders/CS88A28B9458B9663F/retry-report
@@ -287,7 +297,9 @@ Authorization: Bearer <super-admin-token>
 ```
 
 Ye DB se order record hata deta hai. `404` agar order nahi mila, `409` agar
-order abhi `processing` hai.
+order abhi `processing` hai. Dhyan rahe ki ready report ka raw `reportData`
+public status response me order ID se milta hai; ID access logs ya chats me
+share na karein.
 
 ---
 
