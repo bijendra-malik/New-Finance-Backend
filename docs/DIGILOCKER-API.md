@@ -6,8 +6,10 @@ sent to or stored in the browser.
 
 Configure `DIGILOCKER_REDIRECT_URL` in the backend environment with the
 public HTTPS frontend page that should receive the user after completing
-DigiLocker. It is intentionally configured server-side instead of accepted
-from each request.
+DigiLocker. If it is unset, the backend falls back to `FRONTEND_URL`. The
+redirect is intentionally configured server-side instead of accepted from
+each request. Configure the dedicated URL in production so it points to the
+frontend's DigiLocker return page.
 
 ## Initialize a DigiLocker session
 

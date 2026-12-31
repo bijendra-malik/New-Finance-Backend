@@ -9,6 +9,7 @@ const originalEnv = {
   TOTAL_EKYC_BASE_URL: process.env.TOTAL_EKYC_BASE_URL,
   TOTAL_EKYC_TOKEN: process.env.TOTAL_EKYC_TOKEN,
   DIGILOCKER_REDIRECT_URL: process.env.DIGILOCKER_REDIRECT_URL,
+  FRONTEND_URL: process.env.FRONTEND_URL,
 };
 
 const router = require("../src/modules/kyc/digilocker.routes");
@@ -119,6 +120,7 @@ beforeEach(() => {
   process.env.TOTAL_EKYC_BASE_URL = "https://test.totalekyc.example";
   process.env.TOTAL_EKYC_TOKEN = "server-only-token";
   process.env.DIGILOCKER_REDIRECT_URL = "https://app.example/kyc/digilocker/return";
+  process.env.FRONTEND_URL = "https://app.example";
   global.fetch = jest.fn();
 });
 
@@ -210,8 +212,28 @@ describe("DigiLocker initialization API", () => {
     expect(malformed.body.code).toBe("DIGILOCKER_PROVIDER_BAD_RESPONSE");
   });
 
-  it("fails closed when the redirect URL is missing", async () => {
+  it("falls back to the configured frontend URL when a redirect URL is not set", async () => {
     delete process.env.DIGILOCKER_REDIRECT_URL;
+    global.fetch.mockResolvedValue(providerResponse());
+
+    const response = await post({ signup_flow: false });
+
+    expect(response.status).toBe(201);
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        body: JSON.stringify({
+          signup_flow: false,
+          redirect_url: "https://app.example",
+          expiry_minutes: 20,
+        }),
+      })
+    );
+  });
+
+  it("fails closed if neither a redirect URL nor frontend URL is configured", async () => {
+    delete process.env.DIGILOCKER_REDIRECT_URL;
+    delete process.env.FRONTEND_URL;
 
     const response = await post({ signup_flow: false });
 

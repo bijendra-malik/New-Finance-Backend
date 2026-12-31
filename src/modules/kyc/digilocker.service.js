@@ -36,7 +36,7 @@ const getProviderBaseUrl = () =>
 
 const getRedirectUrl = () =>
   configuredUrl(
-    process.env.DIGILOCKER_REDIRECT_URL,
+    process.env.DIGILOCKER_REDIRECT_URL || process.env.FRONTEND_URL,
     "DigiLocker redirect URL",
     "DIGILOCKER_NOT_CONFIGURED"
   );
