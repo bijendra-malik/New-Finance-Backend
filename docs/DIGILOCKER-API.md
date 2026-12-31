@@ -41,6 +41,7 @@ Success response:
   "success": true,
   "transactionId": "TXN-...",
   "clientId": "digilocker_...",
+  "sessionProof": "<short-lived-backend-proof>",
   "url": "https://digilocker-sdk.notbot.in/?...",
   "expiresIn": 1200
 }
@@ -49,7 +50,9 @@ Success response:
 Redirect the user to the returned `url` (for example, `window.location.assign`
 or a user-clicked link). The URL contains a temporary session credential: do
 not log it, persist it, or include it in analytics. The backend does not return
-the provider's separate session token.
+the provider's separate session token. Keep `sessionProof` in memory or
+`sessionStorage`; it is a short-lived proof bound to this `clientId`, not the
+provider API token.
 
 The configured redirect URL only receives the user after the flow; returning
 to it does not by itself prove KYC success. Use the provider's documented
@@ -70,6 +73,19 @@ Bearer token and returns only the flow status, completion/failure flags,
 `aadhaarLinked`, and `errorCount`. Provider error descriptions are not exposed
 to the public caller. Responses use `Cache-Control: no-store`.
 
+To obtain XML access, send the initialization `sessionProof` in the
+`Authorization` header:
+
+```http
+Authorization: Bearer <sessionProof>
+```
+
+Only when the provider reports `completed: true`, `failed: false`, and
+`aadhaar_linked: true`, the status response also includes `xmlAccessToken`.
+This token is bound to the same `clientId` and expires in five minutes. A
+status request without `sessionProof` can still read status but will not
+receive an XML access token.
+
 ```json
 {
   "success": true,
@@ -78,8 +94,35 @@ to the public caller. Responses use `Cache-Control: no-store`.
   "completed": true,
   "failed": false,
   "aadhaarLinked": true,
-  "errorCount": 0
+  "errorCount": 0,
+  "xmlAccessToken": "<five-minute-proof>"
 }
 ```
 
-This route does not fetch or expose Aadhaar XML or profile information.
+## Retrieve Aadhaar XML data
+
+`GET /api/kyc/digilocker/aadhar-xml?client_id=digilocker_...&remark=optional`
+
+Call this only after the status response says completed and Aadhaar-linked.
+Send the status response's `xmlAccessToken`:
+
+```http
+Authorization: Bearer <xmlAccessToken>
+```
+
+The backend verifies the proof is unexpired and bound to the requested
+`client_id`, then calls the provider's
+`GET {TOTAL_EKYC_BASE_URL}/api/kyc/digilocker/aadhar-xml`. This route is
+limited to three requests per IP per ten minutes and uses `Cache-Control:
+no-store` / `Pragma: no-cache`.
+
+On success the response includes the provider's complete JSON, including
+`digilocker_metadata`, `aadhaar_xml_data`, profile image, masked Aadhaar,
+address, signed `xml_url`, and provider identifiers. This is highly sensitive
+PII: deliver it only to the same applicant session, do not log it, put it in
+analytics, or persist it in browser storage. Clear the access proof and
+response from the client after use. The signed XML URL is temporary and
+should not be shared.
+
+The XML endpoint does not repeat the billable status call; its five-minute
+proof is issued only from a completed, Aadhaar-linked provider status result.

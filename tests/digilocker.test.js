@@ -1,8 +1,10 @@
 const express = require("express");
 const http = require("node:http");
+const jwt = require("jsonwebtoken");
 const {
   digilockerInitializeLimiter,
   digilockerStatusLimiter,
+  digilockerXmlLimiter,
 } = require("../src/middleware/rateLimit.middleware");
 const originalFetch = global.fetch;
 const originalEnv = {
@@ -10,6 +12,7 @@ const originalEnv = {
   TOTAL_EKYC_TOKEN: process.env.TOTAL_EKYC_TOKEN,
   DIGILOCKER_REDIRECT_URL: process.env.DIGILOCKER_REDIRECT_URL,
   FRONTEND_URL: process.env.FRONTEND_URL,
+  JWT_SECRET: process.env.JWT_SECRET,
 };
 
 const router = require("../src/modules/kyc/digilocker.routes");
@@ -46,14 +49,21 @@ const post = (body) =>
     request.end(JSON.stringify(body));
   });
 
-const getStatus = (query) =>
+const getStatus = (query, token) =>
+  getRequest("/api/kyc/digilocker/status", query, token);
+
+const getXml = (query, token) =>
+  getRequest("/api/kyc/digilocker/aadhar-xml", query, token);
+
+const getRequest = (path, query, token) =>
   new Promise((resolve, reject) => {
     const request = http.request(
       {
         host: "127.0.0.1",
         port: server.address().port,
-        path: `/api/kyc/digilocker/status?${new URLSearchParams(query)}`,
+        path: `${path}?${new URLSearchParams(query)}`,
         method: "GET",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       },
       (response) => {
         let responseBody = "";
@@ -117,10 +127,12 @@ beforeAll((done) => {
 beforeEach(() => {
   digilockerInitializeLimiter.resetKey("::ffff:127.0.0.1");
   digilockerStatusLimiter.resetKey("::ffff:127.0.0.1");
+  digilockerXmlLimiter.resetKey("::ffff:127.0.0.1");
   process.env.TOTAL_EKYC_BASE_URL = "https://test.totalekyc.example";
   process.env.TOTAL_EKYC_TOKEN = "server-only-token";
   process.env.DIGILOCKER_REDIRECT_URL = "https://app.example/kyc/digilocker/return";
   process.env.FRONTEND_URL = "https://app.example";
+  process.env.JWT_SECRET = "digilocker-test-secret";
   global.fetch = jest.fn();
 });
 
@@ -138,7 +150,7 @@ afterAll((done) => {
 });
 
 describe("DigiLocker initialization API", () => {
-  it("creates a provider session using backend credentials and returns only the launch URL", async () => {
+  it("creates a provider session and returns a client-bound session proof", async () => {
     global.fetch.mockResolvedValue(providerResponse());
 
     const response = await post({
@@ -149,7 +161,7 @@ describe("DigiLocker initialization API", () => {
 
     expect(response.status).toBe(201);
     expect(response.headers["cache-control"]).toBe("no-store");
-    expect(response.body).toEqual({
+    expect(response.body).toMatchObject({
       success: true,
       transactionId: "TXN-DIGILOCKER-123",
       clientId: "digilocker_client-123",
@@ -157,6 +169,15 @@ describe("DigiLocker initialization API", () => {
       expiresIn: 1200,
     });
     expect(response.body).not.toHaveProperty("token");
+    expect(response.body.sessionProof).toEqual(expect.any(String));
+    expect(
+      jwt.verify(response.body.sessionProof, process.env.JWT_SECRET, {
+        algorithms: ["HS256"],
+      })
+    ).toMatchObject({
+      purpose: "digilocker-session",
+      clientId: "digilocker_client-123",
+    });
     expect(global.fetch).toHaveBeenCalledWith(
       "https://test.totalekyc.example/api/kyc/digilocker/initialize",
       expect.objectContaining({
@@ -286,6 +307,117 @@ describe("DigiLocker initialization API", () => {
         }),
       })
     );
+  });
+
+  it("issues a short-lived XML proof only after a signed session reports Aadhaar linked", async () => {
+    const sessionProof = jwt.sign(
+      { purpose: "digilocker-session", clientId: "digilocker_client-123" },
+      process.env.JWT_SECRET,
+      { expiresIn: "10m", algorithm: "HS256" }
+    );
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-STATUS-123",
+        data: {
+          status: "completed",
+          completed: true,
+          failed: false,
+          error_count: 0,
+          aadhaar_linked: true,
+        },
+      }),
+    });
+
+    const ready = await getStatus({ client_id: "digilocker_client-123" }, sessionProof);
+
+    expect(ready.status).toBe(200);
+    expect(ready.body.xmlAccessToken).toEqual(expect.any(String));
+    expect(
+      jwt.verify(ready.body.xmlAccessToken, process.env.JWT_SECRET, {
+        algorithms: ["HS256"],
+      })
+    ).toMatchObject({
+      purpose: "digilocker-aadhaar-xml",
+      clientId: "digilocker_client-123",
+    });
+
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        timestamp: "2025-09-10T08:45:24.554Z",
+        transaction_id: "TXN-XML-123",
+        status: "success",
+        data: {
+          client_id: "digilocker_client-123",
+          digilocker_metadata: { name: "Sample Person", dob: "1990-11-20" },
+          aadhaar_xml_data: {
+            full_name: "Sample Person",
+            masked_aadhaar: "XXXXXXXX1627",
+            profile_image: "base64-image-data",
+            full_address: "Example address",
+          },
+          xml_url: "https://provider.example/signed-aadhaar-xml",
+        },
+        auid: "provider-reference",
+      }),
+    });
+
+    const xml = await getXml(
+      { client_id: "digilocker_client-123" },
+      ready.body.xmlAccessToken
+    );
+
+    expect(xml.status).toBe(200);
+    expect(xml.headers["cache-control"]).toBe("no-store");
+    expect(xml.headers.pragma).toBe("no-cache");
+    expect(xml.body).toMatchObject({
+      success: true,
+      data: {
+        aadhaar_xml_data: {
+          profile_image: "base64-image-data",
+          masked_aadhaar: "XXXXXXXX1627",
+          full_address: "Example address",
+        },
+        xml_url: "https://provider.example/signed-aadhaar-xml",
+      },
+      auid: "provider-reference",
+    });
+  });
+
+  it("does not issue an XML proof for an incomplete DigiLocker flow", async () => {
+    const sessionProof = jwt.sign(
+      { purpose: "digilocker-session", clientId: "digilocker_client-123" },
+      process.env.JWT_SECRET,
+      { expiresIn: "10m", algorithm: "HS256" }
+    );
+    global.fetch.mockResolvedValue(successfulStatusResponse());
+
+    const response = await getStatus({ client_id: "digilocker_client-123" }, sessionProof);
+
+    expect(response.status).toBe(200);
+    expect(response.body).not.toHaveProperty("xmlAccessToken");
+  });
+
+  it("requires a matching short-lived XML proof before calling the provider", async () => {
+    const mismatchedProof = jwt.sign(
+      { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_other-client" },
+      process.env.JWT_SECRET,
+      { expiresIn: "5m", algorithm: "HS256" }
+    );
+
+    const missing = await getXml({ client_id: "digilocker_client-123" });
+    expect(missing.status).toBe(401);
+
+    const mismatch = await getXml(
+      { client_id: "digilocker_client-123" },
+      mismatchedProof
+    );
+    expect(mismatch.status).toBe(403);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("rejects malformed client IDs and malformed provider status data", async () => {

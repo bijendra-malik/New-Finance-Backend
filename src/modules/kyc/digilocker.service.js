@@ -1,9 +1,14 @@
+const jwt = require("jsonwebtoken");
+
 const DIGILOCKER_PATH = "/api/kyc/digilocker/initialize";
 const DIGILOCKER_STATUS_PATH = "/api/kyc/digilocker/status";
+const DIGILOCKER_AADHAAR_XML_PATH = "/api/kyc/digilocker/aadhar-xml";
 const REQUEST_TIMEOUT_MS = 15000;
 const DEFAULT_EXPIRY_MINUTES = 20;
 const MIN_EXPIRY_MINUTES = 15;
 const MAX_EXPIRY_MINUTES = 30;
+const SESSION_PROOF_PURPOSE = "digilocker-session";
+const XML_PROOF_PURPOSE = "digilocker-aadhaar-xml";
 
 const createError = (message, statusCode, code) => {
   const error = new Error(message);
@@ -41,6 +46,55 @@ const getRedirectUrl = () =>
     "DIGILOCKER_NOT_CONFIGURED"
   );
 
+const getSigningSecret = () => {
+  const secret = String(process.env.JWT_SECRET || "").trim();
+  if (!secret) {
+    throw createError(
+      "DigiLocker session proof is not configured",
+      503,
+      "DIGILOCKER_NOT_CONFIGURED"
+    );
+  }
+  return secret;
+};
+
+const issueSessionProof = (clientId, expiresIn) =>
+  jwt.sign(
+    { purpose: SESSION_PROOF_PURPOSE, clientId },
+    getSigningSecret(),
+    { expiresIn: Math.min(expiresIn, 3600), algorithm: "HS256" }
+  );
+
+const issueXmlProof = (clientId) =>
+  jwt.sign(
+    { purpose: XML_PROOF_PURPOSE, clientId },
+    getSigningSecret(),
+    { expiresIn: "5m", algorithm: "HS256" }
+  );
+
+const verifyProof = (clientId, proof, purpose, errorCode) => {
+  let payload;
+  try {
+    payload = jwt.verify(String(proof || ""), getSigningSecret(), {
+      algorithms: ["HS256"],
+    });
+  } catch {
+    throw createError(
+      "DigiLocker access proof is missing, expired, or invalid",
+      401,
+      errorCode
+    );
+  }
+
+  if (payload?.purpose !== purpose || payload?.clientId !== clientId) {
+    throw createError(
+      "DigiLocker access proof does not match this client_id",
+      403,
+      `${errorCode.replace("_REQUIRED", "")}_MISMATCH`
+    );
+  }
+};
+
 const initializeDigilocker = async ({
   signupFlow,
   expiryMinutes = DEFAULT_EXPIRY_MINUTES,
@@ -68,6 +122,7 @@ const initializeDigilocker = async ({
     throw createError("DigiLocker provider is not configured", 503, "DIGILOCKER_NOT_CONFIGURED");
   }
 
+  getSigningSecret();
   const providerUrl = getProviderBaseUrl();
   const redirectUrl = getRedirectUrl();
   const requestBody = {
@@ -155,15 +210,19 @@ const initializeDigilocker = async ({
   return {
     transactionId,
     clientId,
+    sessionProof: issueSessionProof(clientId, expirySeconds),
     url: launchUrl.toString(),
     expiresIn: expirySeconds,
   };
 };
 
-const checkDigilockerStatus = async ({ clientId, remark }) => {
+const checkDigilockerStatus = async ({ clientId, remark, sessionProof }) => {
   const id = String(clientId || "").trim();
   if (!/^[A-Za-z0-9_-]{6,120}$/.test(id)) {
     throw createError("Enter a valid DigiLocker client_id", 400, "INVALID_DIGILOCKER_CLIENT_ID");
+  }
+  if (sessionProof) {
+    verifyProof(id, sessionProof, SESSION_PROOF_PURPOSE, "DIGILOCKER_SESSION_PROOF_REQUIRED");
   }
 
   const providerToken = String(process.env.TOTAL_EKYC_TOKEN || "").trim();
@@ -241,7 +300,7 @@ const checkDigilockerStatus = async ({ clientId, remark }) => {
     );
   }
 
-  return {
+  const status = {
     transactionId: String(result.transaction_id).trim(),
     status: flowStatus,
     completed: data.completed,
@@ -249,6 +308,100 @@ const checkDigilockerStatus = async ({ clientId, remark }) => {
     aadhaarLinked: data.aadhaar_linked,
     errorCount,
   };
+
+  if (
+    sessionProof &&
+    status.completed &&
+    !status.failed &&
+    status.aadhaarLinked
+  ) {
+    status.xmlAccessToken = issueXmlProof(id);
+  }
+
+  return status;
 };
 
-module.exports = { initializeDigilocker, checkDigilockerStatus };
+const fetchAadhaarXml = async ({ clientId, sessionProof, remark }) => {
+  const id = String(clientId || "").trim();
+  if (!/^[A-Za-z0-9_-]{6,120}$/.test(id)) {
+    throw createError("Enter a valid DigiLocker client_id", 400, "INVALID_DIGILOCKER_CLIENT_ID");
+  }
+  verifyProof(id, sessionProof, XML_PROOF_PURPOSE, "DIGILOCKER_XML_PROOF_REQUIRED");
+
+  const providerToken = String(process.env.TOTAL_EKYC_TOKEN || "").trim();
+  if (!providerToken) {
+    throw createError("DigiLocker provider is not configured", 503, "DIGILOCKER_NOT_CONFIGURED");
+  }
+
+  const providerUrl = getProviderBaseUrl();
+  const query = new URLSearchParams({ client_id: id });
+  if (typeof remark === "string" && remark.trim()) {
+    query.set("remark", remark.trim());
+  }
+
+  let response;
+  try {
+    response = await fetch(`${providerUrl}${DIGILOCKER_AADHAAR_XML_PATH}?${query.toString()}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${providerToken}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    throw createError(
+      "DigiLocker provider is unavailable. Please try again.",
+      502,
+      "DIGILOCKER_PROVIDER_UNREACHABLE"
+    );
+  }
+
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw createError(
+      "DigiLocker provider returned an invalid Aadhaar XML response",
+      502,
+      "DIGILOCKER_PROVIDER_BAD_RESPONSE"
+    );
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw createError(
+        "DigiLocker provider authentication failed",
+        502,
+        "DIGILOCKER_PROVIDER_AUTH_FAILED"
+      );
+    }
+    throw createError(
+      `DigiLocker Aadhaar XML request failed (status ${response.status})`,
+      502,
+      "DIGILOCKER_XML_REQUEST_FAILED"
+    );
+  }
+
+  if (
+    String(result?.status || "").toLowerCase() !== "success" ||
+    !String(result?.transaction_id || "").trim() ||
+    result?.data?.client_id !== id ||
+    !result?.data?.aadhaar_xml_data ||
+    typeof result.data.aadhaar_xml_data !== "object"
+  ) {
+    throw createError(
+      "DigiLocker provider returned an unsupported Aadhaar XML response",
+      502,
+      "DIGILOCKER_PROVIDER_BAD_RESPONSE"
+    );
+  }
+
+  return result;
+};
+
+module.exports = {
+  initializeDigilocker,
+  checkDigilockerStatus,
+  fetchAadhaarXml,
+};
