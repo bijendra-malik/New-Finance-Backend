@@ -81,6 +81,7 @@ const userSchema = new mongoose.Schema(
     dob: { type: Date, default: null },
     panNumber: { type: String, trim: true, uppercase: true, default: "" },
     aadhaarNumberMasked: { type: String, trim: true, default: "" },
+    aadhaarVerified: { type: Boolean, default: false },
 
     /* Location captured at entry (kept on the account so every loan /
        franchise form can pre-fill it). */

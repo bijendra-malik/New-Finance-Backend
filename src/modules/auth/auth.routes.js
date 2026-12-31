@@ -11,6 +11,7 @@ const { productFromParam } = require("../loans/shared/productApplyValidator");
 const {
   entryValidator,
   loginRequestValidator,
+  loginVerifyOtpValidator,
   verifyOtpValidator,
 } = require("./auth.validator");
 
@@ -47,7 +48,7 @@ router.post(
   "/login/:product/verify-otp",
   otpVerifyLimiter,
   productFromParam,
-  verifyOtpValidator,
+  loginVerifyOtpValidator,
   authController.loginVerify
 );
 

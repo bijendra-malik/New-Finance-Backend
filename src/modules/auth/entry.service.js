@@ -15,7 +15,6 @@ const {
 } = require("../loans/shared/loanApplicationCooldown");
 const { USER_ROLE, FRANCHISE_STATUS } = require("../../constants/roles");
 const { assertVerificationProof } = require("../kyc/panVerification.service");
-const { verifyAddressProof } = require("../kyc/digilocker.service");
 
 /*
 ==========================================
@@ -77,34 +76,12 @@ const cleanText = (value) => String(value ?? "").trim();
 const unwrap = (body) =>
   body && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : body || {};
 
-const verifySubmittedAadhaarProof = (body = {}) => {
-  const payload = unwrap(body);
-  const proofFields = ["client_id", "addressProof", "aadhaarAddress"];
-  const hasProofInput = proofFields.some(
-    (field) => payload[field] !== undefined && payload[field] !== null && payload[field] !== ""
-  );
-  if (!hasProofInput) return null;
-
-  const clientId = cleanText(payload.client_id);
-  const proof = cleanText(payload.addressProof);
-  const address = payload.aadhaarAddress;
-  const addressFields = ["fullAddress", "city", "state", "pincode", "country"];
-  if (
-    !clientId ||
-    !proof ||
-    !address ||
-    typeof address !== "object" ||
-    Array.isArray(address) ||
-    addressFields.some((field) => !cleanText(address[field]))
-  ) {
-    throw badRequest("Complete DigiLocker Aadhaar address proof is required");
+const maskAadhaarNumber = (aadhaarNumber) => {
+  const number = cleanText(aadhaarNumber);
+  if (!/^\d{12}$/.test(number)) {
+    throw badRequest("Enter a valid 12-digit Aadhaar number");
   }
-
-  const aadhaarLast4 = verifyAddressProof({ clientId, address, proof });
-  return {
-    aadhaarNumberMasked: `XXXX XXXX ${aadhaarLast4}`,
-    address,
-  };
+  return `XXXX XXXX ${number.slice(-4)}`;
 };
 
 /*
@@ -229,6 +206,7 @@ const upsertCustomer = async (mobile, details) => {
       dob: details.dob,
       panNumber: details.panNumber,
       aadhaarNumberMasked: details.aadhaarNumberMasked || "",
+      aadhaarVerified: Boolean(details.aadhaarVerified),
       continent: details.continent,
       country: details.country,
       state: details.state,
@@ -251,6 +229,7 @@ const upsertCustomer = async (mobile, details) => {
   existing.panNumber = details.panNumber;
   if (details.aadhaarNumberMasked) {
     existing.aadhaarNumberMasked = details.aadhaarNumberMasked;
+    existing.aadhaarVerified = false;
   }
 
   /*
@@ -404,6 +383,7 @@ const buildResponse = ({ role, account, product }) => {
       dob: asDateOnly(account.dob),
       panNumber: account.panNumber || "",
       aadhaarNumberMasked: account.aadhaarNumberMasked || "",
+      aadhaarVerified: Boolean(account.aadhaarVerified),
       continent: account.continent || "",
       country: account.country || "",
       state: account.state || "",
@@ -445,13 +425,10 @@ const startEntry = async ({
       dob: details.dob,
     });
 
-    const aadhaarProof = verifySubmittedAadhaarProof(body);
-    if (aadhaarProof) {
-      details.aadhaarNumberMasked = aadhaarProof.aadhaarNumberMasked;
-      details.country = cleanText(aadhaarProof.address.country);
-      details.state = cleanText(aadhaarProof.address.state);
-      details.city = cleanText(aadhaarProof.address.city);
-      details.pincode = cleanText(aadhaarProof.address.pincode);
+    const aadhaarNumber = cleanText(unwrap(body).aadhaarNumber);
+    if (aadhaarNumber) {
+      details.aadhaarNumberMasked = maskAadhaarNumber(aadhaarNumber);
+      details.aadhaarVerified = false;
     }
   }
 
@@ -672,9 +649,7 @@ const verifyLogin = async ({
   mobile,
   otp,
   product,
-  client_id,
-  addressProof,
-  aadhaarAddress,
+  aadhaarNumber,
 } = {}) => {
   const number = cleanText(mobile);
   const submittedOtp = cleanText(otp);
@@ -698,17 +673,9 @@ const verifyLogin = async ({
     throw badRequest("Franchise accounts must login with their franchise ID and password.");
   }
 
-  const aadhaarProof = verifySubmittedAadhaarProof({
-    client_id,
-    addressProof,
-    aadhaarAddress,
-  });
-  if (aadhaarProof) {
-    account.aadhaarNumberMasked = aadhaarProof.aadhaarNumberMasked;
-    account.country = cleanText(aadhaarProof.address.country);
-    account.state = cleanText(aadhaarProof.address.state);
-    account.city = cleanText(aadhaarProof.address.city);
-    account.pincode = cleanText(aadhaarProof.address.pincode);
+  if (cleanText(aadhaarNumber)) {
+    account.aadhaarNumberMasked = maskAadhaarNumber(aadhaarNumber);
+    account.aadhaarVerified = false;
   }
 
   const recentApplication = await hasRecentApplication(

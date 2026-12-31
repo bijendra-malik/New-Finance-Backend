@@ -197,11 +197,12 @@ memory/session storage and do not log or persist sensitive values
 unnecessarily. The endpoint is limited to three checks per IP per ten minutes
 and responses use `Cache-Control: no-store` / `Pragma: no-cache`.
 
-## Return a masked Aadhaar in auth responses
+## Capture an Aadhaar number in auth
 
-After `/address-match`, a frontend may pass `client_id`, `addressProof`, and
-the exact `aadhaarAddress` object from that response to the auth entry request.
-Do not send the full Aadhaar number again:
+The customer auth entry request can include an `aadhaarNumber` field containing
+12 digits. Existing customer login OTP verification can also accept this field.
+The backend stores and returns only `aadhaarNumberMasked`, for example
+`XXXX XXXX 1627`; the full Aadhaar number is not persisted or returned.
 
 ```json
 {
@@ -209,34 +210,22 @@ Do not send the full Aadhaar number again:
   "dob": "1990-05-20",
   "panNumber": "ABCDE1234F",
   "panVerificationToken": "<pan-verification-token>",
+  "aadhaarNumber": "<12-digit-Aadhaar-number>",
   "continent": "Asia",
   "country": "India",
   "state": "Maharashtra",
   "city": "Pune",
   "pincode": "411001",
   "email": "applicant@example.com",
-  "mobile": "9876543210",
-  "client_id": "digilocker_...",
-  "addressProof": "<ten-minute-backend-proof>",
-  "aadhaarAddress": {
-    "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
-    "city": "Pune",
-    "state": "Maharashtra",
-    "pincode": "411001",
-    "country": "India"
-  }
+  "mobile": "9876543210"
 }
 ```
 
-The same optional `client_id`, `addressProof`, and `aadhaarAddress` fields can
-be sent with `POST /api/auth/login/:product/verify-otp` to attach verified
-Aadhaar details to an existing account. The backend verifies the proof and
-address, stores only `aadhaarNumberMasked` (for example `XXXX XXXX 1627`),
-and returns it in `user.aadhaarNumberMasked`. It never persists the full
-Aadhaar number. Legacy accounts without a submitted proof return an empty
-masked value until their Aadhaar verification is completed.
-
-For rollout compatibility these proof fields are optional: auth still accepts
-older requests without them, but those responses will not contain a verified
-masked Aadhaar value. Make the frontend send the proof fields before requiring
-them for all registrations in a coordinated rollout.
+After mobile OTP verification, the auth response includes
+`user.aadhaarNumberMasked` and `user.aadhaarVerified`. A number supplied only
+to auth is captured but **not verified**; `aadhaarVerified` is `false`.
+The separate DigiLocker address-match flow compares the entered number's last
+four digits with the provider's masked Aadhaar and checks address fields; it
+does not verify the full Aadhaar number. Its `addressProof` is not required by
+auth and should not be sent in the auth request. Do not log the request body
+or retain the full Aadhaar number in frontend storage.

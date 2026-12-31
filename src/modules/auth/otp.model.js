@@ -22,6 +22,7 @@ const pendingDetailsSchema = new mongoose.Schema(
     dob: { type: Date, default: null },
     panNumber: { type: String, trim: true, uppercase: true, default: "" },
     aadhaarNumberMasked: { type: String, trim: true, default: "" },
+    aadhaarVerified: { type: Boolean, default: false },
     /* Location captured by the entry form. */
     continent: { type: String, trim: true, default: "" },
     country: { type: String, trim: true, default: "" },
