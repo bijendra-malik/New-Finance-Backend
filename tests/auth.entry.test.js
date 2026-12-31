@@ -58,6 +58,7 @@ const OTP = require("../src/modules/auth/otp.model");
 const sendOTP = require("../src/utils/sendOTP");
 const generateToken = require("../src/utils/generateToken");
 const { USER_ROLE } = require("../src/constants/roles");
+const authController = require("../src/modules/auth/auth.controller");
 const { MODELS } = require("../src/modules/loans/shared/loanModels");
 const {
   hasRecentApplication,
@@ -121,6 +122,55 @@ describe("customer auth entry for existing applications", () => {
     expect(result.product).toBe("projectLoan");
     expect(hasRecentApplication).not.toHaveBeenCalled();
     expect(sendOTP).toHaveBeenCalledWith("9876543210", expect.any(String));
+  });
+
+  it("preserves customer city and pincode through entry and OTP verification", async () => {
+    const req = {
+      body: {
+        ...entryBody,
+        product: "home",
+        continent: "Asia",
+        country: "India",
+        state: "Uttar Pradesh",
+        city: "Bulandshahr",
+        pincode: "203001",
+      },
+    };
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const next = jest.fn();
+
+    await authController.entry(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    const pendingEntry = OTP.create.mock.calls[0][0];
+    expect(pendingEntry.pendingDetails).toMatchObject({
+      state: "Uttar Pradesh",
+      city: "Bulandshahr",
+      pincode: "203001",
+    });
+
+    const pendingOtp = {
+      ...pendingEntry,
+      createdAt: new Date(),
+      verifiedAt: null,
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    OTP.findOne.mockResolvedValue(pendingOtp);
+
+    const result = await verifyEntry({
+      mobile: entryBody.mobile,
+      otp: pendingEntry.otp,
+      expectedRole: USER_ROLE.CUSTOMER,
+    });
+
+    expect(result.user).toMatchObject({
+      state: "Uttar Pradesh",
+      city: "Bulandshahr",
+      pincode: "203001",
+    });
   });
 
   it("does not create or send an OTP when the direct customer entry has no PAN proof", async () => {

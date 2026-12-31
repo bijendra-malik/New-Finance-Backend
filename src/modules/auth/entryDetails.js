@@ -17,8 +17,9 @@ Rules:
   - form me bheji value account se match nahi karti -> mismatch (caller 400 deta hai)
   - form me field bheji hi nahi                     -> account ki verified value lag jaati hai
 
-Sirf entry wale 5 fields check hote hain. `state` / `city` / `pincode` /
-`residenceStatus` entry form me hi nahi aate, isliye wo applicant khud bharta hai.
+Sirf entry wale 5 identity fields check hote hain. Location fields (`state`,
+`city`, `pincode`) entry par aayein to account me save hote hain; loan form me
+na bhejein to existing account values pre-fill ho sakti hain.
 ==========================================
 */
 

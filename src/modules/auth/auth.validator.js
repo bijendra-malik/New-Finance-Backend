@@ -57,6 +57,9 @@ const entryFieldRules = [
   /* Location fields are optional so older clients remain compatible. */
   body("continent").optional().trim(),
   body("country").optional().trim(),
+  body("state").optional().isString().trim(),
+  body("city").optional().isString().trim(),
+  body("pincode").optional().isString().trim(),
 ];
 
 /** Step 1 — customer ka entry form. */
