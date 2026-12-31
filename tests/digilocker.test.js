@@ -5,6 +5,7 @@ const {
   digilockerInitializeLimiter,
   digilockerStatusLimiter,
   digilockerXmlLimiter,
+  digilockerAddressMatchLimiter,
 } = require("../src/middleware/rateLimit.middleware");
 const originalFetch = global.fetch;
 const originalEnv = {
@@ -17,6 +18,7 @@ const originalEnv = {
 
 const router = require("../src/modules/kyc/digilocker.routes");
 const errorMiddleware = require("../src/middleware/error.middleware");
+const digilockerService = require("../src/modules/kyc/digilocker.service");
 
 let server;
 
@@ -84,6 +86,38 @@ const getRequest = (path, query, token) =>
     request.end();
   });
 
+const postAddressMatch = (body, token) =>
+  new Promise((resolve, reject) => {
+    const request = http.request(
+      {
+        host: "127.0.0.1",
+        port: server.address().port,
+        path: "/api/kyc/digilocker/address-match",
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      (response) => {
+        let responseBody = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => {
+          responseBody += chunk;
+        });
+        response.on("end", () => {
+          resolve({
+            status: response.statusCode,
+            headers: response.headers,
+            body: responseBody ? JSON.parse(responseBody) : undefined,
+          });
+        });
+      }
+    );
+    request.on("error", reject);
+    request.end(JSON.stringify(body));
+  });
+
 const providerResponse = (overrides = {}) => ({
   ok: true,
   status: 200,
@@ -135,6 +169,7 @@ beforeEach(() => {
   digilockerInitializeLimiter.resetKey("::ffff:127.0.0.1");
   digilockerStatusLimiter.resetKey("::ffff:127.0.0.1");
   digilockerXmlLimiter.resetKey("::ffff:127.0.0.1");
+  digilockerAddressMatchLimiter.resetKey("::ffff:127.0.0.1");
   process.env.TOTAL_EKYC_BASE_URL = "https://test.totalekyc.example";
   process.env.TOTAL_EKYC_TOKEN = "server-only-token";
   process.env.DIGILOCKER_REDIRECT_URL = "https://app.example/kyc/digilocker/return";
@@ -447,6 +482,209 @@ describe("DigiLocker initialization API", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it("returns canonical Aadhaar address and a bound proof when fields mismatch", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-XML-123",
+        data: {
+          client_id: "digilocker_client-123",
+          aadhaar_xml_data: {
+            full_address: "12 Example Road, Pune, Maharashtra 411001, India",
+            zip: "411001",
+            address: {
+              vtc: "Pune",
+              state: "Maharashtra",
+              country: "India",
+            },
+            profile_image: "must-not-be-returned",
+          },
+        },
+      }),
+    });
+
+    const response = await postAddressMatch(
+      {
+        client_id: "digilocker_client-123",
+        address: {
+          fullAddress: "1 Other Road",
+          city: "Mumbai",
+          state: "Maharashtra",
+          pincode: "400001",
+          country: "India",
+        },
+      },
+      jwt.sign(
+        { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_client-123" },
+        process.env.JWT_SECRET,
+        { expiresIn: "5m", algorithm: "HS256" }
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.body).toMatchObject({
+      success: true,
+      addressMatch: false,
+      mismatches: ["fullAddress", "city", "pincode"],
+      aadhaarAddress: {
+        fullAddress: "12 Example Road, Pune, Maharashtra 411001, India",
+        city: "Pune",
+        state: "Maharashtra",
+        pincode: "411001",
+        country: "India",
+      },
+      addressProof: expect.any(String),
+      proofExpiresIn: 600,
+    });
+    expect(response.body).not.toHaveProperty("data");
+    expect(JSON.stringify(response.body)).not.toContain("must-not-be-returned");
+
+    const proofPayload = jwt.verify(response.body.addressProof, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+    expect(proofPayload).toMatchObject({
+      purpose: "digilocker-aadhaar-address",
+      clientId: "digilocker_client-123",
+      addressHash: expect.any(String),
+    });
+    expect(proofPayload.addressHash).not.toContain("Pune");
+    const canonicalAddress = response.body.aadhaarAddress;
+    expect(() =>
+      digilockerService.verifyAddressProof({
+        clientId: "digilocker_client-123",
+        address: canonicalAddress,
+        proof: response.body.addressProof,
+      })
+    ).not.toThrow();
+    expect(() =>
+      digilockerService.verifyAddressProof({
+        clientId: "digilocker_client-123",
+        address: { ...canonicalAddress, city: "Mumbai" },
+        proof: response.body.addressProof,
+      })
+    ).toThrow(expect.objectContaining({ code: "DIGILOCKER_ADDRESS_PROOF_MISMATCH" }));
+    expect(global.fetch).toHaveBeenCalledWith(
+      "https://test.totalekyc.example/api/kyc/digilocker/aadhar-xml?client_id=digilocker_client-123",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer server-only-token",
+        }),
+      })
+    );
+  });
+
+  it("matches case and punctuation differences without exposing XML data", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-XML-123",
+        data: {
+          client_id: "digilocker_client-123",
+          aadhaar_xml_data: {
+            full_address: "12, Example Road. Pune",
+            zip: "411001",
+            address: {
+              vtc: "Pune",
+              state: "Maharashtra",
+              country: "India",
+            },
+          },
+        },
+      }),
+    });
+
+    const response = await postAddressMatch(
+      {
+        client_id: "digilocker_client-123",
+        address: {
+          fullAddress: "12 example road pune",
+          city: "PUNE",
+          state: "maharashtra",
+          pincode: "411001",
+          country: "INDIA",
+        },
+      },
+      jwt.sign(
+        { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_client-123" },
+        process.env.JWT_SECRET,
+        { expiresIn: "5m", algorithm: "HS256" }
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.addressMatch).toBe(true);
+    expect(response.body.mismatches).toEqual([]);
+    expect(response.body).not.toHaveProperty("data");
+  });
+
+  it("requires XML proof and valid address fields before provider access", async () => {
+    const body = {
+      client_id: "digilocker_client-123",
+      address: {
+        fullAddress: "12 Example Road",
+        city: "Pune",
+        state: "Maharashtra",
+        pincode: "411001",
+        country: "India",
+      },
+    };
+
+    const missingProof = await postAddressMatch(body);
+    expect(missingProof.status).toBe(401);
+    expect(missingProof.body.code).toBe("DIGILOCKER_XML_PROOF_REQUIRED");
+
+    const invalidAddress = await postAddressMatch(
+      { ...body, address: { ...body.address, pincode: "41100" } },
+      "a-valid-shaped-proof-is-not-needed-here"
+    );
+    expect(invalidAddress.status).toBe(400);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects incomplete provider address data instead of issuing an address proof", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-XML-123",
+        data: {
+          client_id: "digilocker_client-123",
+          aadhaar_xml_data: {
+            full_address: "Example address",
+          },
+        },
+      }),
+    });
+
+    const response = await postAddressMatch(
+      {
+        client_id: "digilocker_client-123",
+        address: {
+          fullAddress: "Example address",
+          city: "Pune",
+          state: "Maharashtra",
+          pincode: "411001",
+          country: "India",
+        },
+      },
+      jwt.sign(
+        { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_client-123" },
+        process.env.JWT_SECRET,
+        { expiresIn: "5m", algorithm: "HS256" }
+      )
+    );
+
+    expect(response.status).toBe(502);
+    expect(response.body.code).toBe("DIGILOCKER_ADDRESS_DATA_INCOMPLETE");
+    expect(response.body).not.toHaveProperty("addressProof");
+  });
+
   it("requires a session proof to check DigiLocker status", async () => {
     const response = await getStatus({ client_id: "digilocker_client-123" });
 
@@ -512,5 +750,56 @@ describe("DigiLocker initialization API", () => {
     );
     expect(responses[5].status).toBe(429);
     expect(global.fetch).toHaveBeenCalledTimes(5);
+  });
+
+  it("limits Aadhaar address checks to three requests per IP in ten minutes", async () => {
+    global.fetch.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-XML-123",
+        data: {
+          client_id: "digilocker_client-123",
+          aadhaar_xml_data: {
+            full_address: "12 Example Road, Pune, Maharashtra 411001, India",
+            zip: "411001",
+            address: {
+              vtc: "Pune",
+              state: "Maharashtra",
+              country: "India",
+            },
+          },
+        },
+      }),
+    }));
+    const proof = jwt.sign(
+      { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_client-123" },
+      process.env.JWT_SECRET,
+      { expiresIn: "5m", algorithm: "HS256" }
+    );
+    const body = {
+      client_id: "digilocker_client-123",
+      address: {
+        fullAddress: "12 Example Road, Pune, Maharashtra 411001, India",
+        city: "Pune",
+        state: "Maharashtra",
+        pincode: "411001",
+        country: "India",
+      },
+    };
+    const responses = [];
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      responses.push(await postAddressMatch(body, proof));
+    }
+
+    expect(responses.slice(0, 3).map((response) => response.status)).toEqual([
+      200,
+      200,
+      200,
+    ]);
+    expect(responses[3].status).toBe(429);
+    expect(global.fetch).toHaveBeenCalledTimes(3);
   });
 });

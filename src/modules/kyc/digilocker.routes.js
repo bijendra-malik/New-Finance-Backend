@@ -6,6 +6,7 @@ const {
   digilockerInitializeLimiter,
   digilockerStatusLimiter,
   digilockerXmlLimiter,
+  digilockerAddressMatchLimiter,
 } = require("../../middleware/rateLimit.middleware");
 const controller = require("./digilocker.controller");
 
@@ -77,6 +78,62 @@ router.get(
     handleValidationErrors,
   ],
   controller.aadhaarXml
+);
+
+router.post(
+  "/address-match",
+  digilockerAddressMatchLimiter,
+  [
+    body("client_id")
+      .trim()
+      .matches(/^[A-Za-z0-9_-]{6,120}$/)
+      .withMessage("Enter a valid DigiLocker client_id"),
+    body("remark")
+      .optional()
+      .isString()
+      .withMessage("remark must be a string")
+      .bail()
+      .trim()
+      .isLength({ max: 100 })
+      .withMessage("remark must be 100 characters or fewer"),
+    body("address.fullAddress")
+      .isString()
+      .withMessage("fullAddress is required")
+      .bail()
+      .trim()
+      .isLength({ min: 3, max: 500 })
+      .withMessage("fullAddress must be between 3 and 500 characters"),
+    body("address.city")
+      .isString()
+      .withMessage("city is required")
+      .bail()
+      .trim()
+      .isLength({ min: 2, max: 100 })
+      .withMessage("city must be between 2 and 100 characters"),
+    body("address.state")
+      .isString()
+      .withMessage("state is required")
+      .bail()
+      .trim()
+      .isLength({ min: 2, max: 100 })
+      .withMessage("state must be between 2 and 100 characters"),
+    body("address.pincode")
+      .isString()
+      .withMessage("pincode is required")
+      .bail()
+      .trim()
+      .matches(/^\d{6}$/)
+      .withMessage("pincode must be a 6-digit Indian PIN code"),
+    body("address.country")
+      .isString()
+      .withMessage("country is required")
+      .bail()
+      .trim()
+      .isLength({ min: 2, max: 80 })
+      .withMessage("country must be between 2 and 80 characters"),
+    handleValidationErrors,
+  ],
+  controller.addressMatch
 );
 
 module.exports = router;

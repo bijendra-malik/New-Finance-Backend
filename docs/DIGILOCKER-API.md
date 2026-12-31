@@ -125,3 +125,69 @@ should not be shared.
 
 The XML endpoint does not repeat the billable status call; its five-minute
 proof is issued only from a completed, Aadhaar-linked provider status result.
+
+## Compare the applicant address with Aadhaar
+
+`POST /api/kyc/digilocker/address-match`
+
+Send the same `xmlAccessToken` returned by a successful status check. The
+backend fetches the provider XML directly, compares the entered address, and
+returns only the mapped address fields—not the XML, photo, Aadhaar number, or
+signed XML URL.
+
+```http
+Authorization: Bearer <xmlAccessToken>
+Content-Type: application/json
+```
+
+```json
+{
+  "client_id": "digilocker_...",
+  "address": {
+    "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
+    "city": "Pune",
+    "state": "Maharashtra",
+    "pincode": "411001",
+    "country": "India"
+  }
+}
+```
+
+`fullAddress`, `city`, `state`, `pincode`, and `country` are all required.
+`pincode` must be a six-digit Indian PIN code. Comparison ignores letter case,
+Unicode compatibility differences, whitespace, and punctuation; it does not
+perform fuzzy or semantic matching. The provider's `vtc` is used as city when
+available, falling back to district. Missing required Aadhaar address data
+fails closed rather than returning an unverified proof.
+
+Success response (including when fields differ):
+
+```json
+{
+  "success": true,
+  "addressMatch": false,
+  "mismatches": ["fullAddress", "city", "pincode"],
+  "aadhaarAddress": {
+    "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
+    "city": "Pune",
+    "state": "Maharashtra",
+    "pincode": "411001",
+    "country": "India"
+  },
+  "addressProof": "<ten-minute-backend-proof>",
+  "proofExpiresIn": 600
+}
+```
+
+On mismatch, replace the entered fields with `aadhaarAddress` before
+continuing. The short-lived `addressProof` is signed by the backend and bound
+to the `client_id` and normalized Aadhaar address; it contains an address
+digest, not the address itself. Keep it only in memory/session storage and do
+not log or persist the Aadhaar address unnecessarily. The endpoint is limited
+to three checks per IP per ten minutes and responses use `Cache-Control:
+no-store` / `Pragma: no-cache`.
+
+Rollout note: this API currently does not make `addressProof` mandatory on
+`POST /api/auth/:product`, so existing registration clients continue to work.
+Make the frontend send the canonical address and proof, then enable backend
+registration enforcement in the coordinated frontend/backend rollout.
