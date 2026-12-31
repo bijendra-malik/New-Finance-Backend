@@ -221,9 +221,7 @@ const checkDigilockerStatus = async ({ clientId, remark, sessionProof }) => {
   if (!/^[A-Za-z0-9_-]{6,120}$/.test(id)) {
     throw createError("Enter a valid DigiLocker client_id", 400, "INVALID_DIGILOCKER_CLIENT_ID");
   }
-  if (sessionProof) {
-    verifyProof(id, sessionProof, SESSION_PROOF_PURPOSE, "DIGILOCKER_SESSION_PROOF_REQUIRED");
-  }
+  verifyProof(id, sessionProof, SESSION_PROOF_PURPOSE, "DIGILOCKER_SESSION_PROOF_REQUIRED");
 
   const providerToken = String(process.env.TOTAL_EKYC_TOKEN || "").trim();
   if (!providerToken) {

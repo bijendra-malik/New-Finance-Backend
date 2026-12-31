@@ -116,6 +116,13 @@ const successfulStatusResponse = () => ({
   }),
 });
 
+const makeSessionProof = (clientId) =>
+  jwt.sign(
+    { purpose: "digilocker-session", clientId },
+    process.env.JWT_SECRET,
+    { expiresIn: "10m", algorithm: "HS256" }
+  );
+
 beforeAll((done) => {
   const app = express();
   app.use(express.json());
@@ -264,6 +271,7 @@ describe("DigiLocker initialization API", () => {
   });
 
   it("checks status by client ID and returns only documented status fields", async () => {
+    const sessionProof = makeSessionProof("digilocker_client-123");
     global.fetch.mockResolvedValue({
       ok: true,
       status: 200,
@@ -284,11 +292,11 @@ describe("DigiLocker initialization API", () => {
     const response = await getStatus({
       client_id: "digilocker_client-123",
       remark: "customer-flow-123",
-    });
+    }, sessionProof);
 
     expect(response.status).toBe(200);
     expect(response.headers["cache-control"]).toBe("no-store");
-    expect(response.body).toEqual({
+    expect(response.body).toMatchObject({
       success: true,
       transactionId: "TXN-STATUS-123",
       status: "completed",
@@ -296,6 +304,7 @@ describe("DigiLocker initialization API", () => {
       failed: false,
       aadhaarLinked: true,
       errorCount: 0,
+      xmlAccessToken: expect.any(String),
     });
     expect(JSON.stringify(response.body)).not.toContain("private provider detail");
     expect(global.fetch).toHaveBeenCalledWith(
@@ -310,11 +319,7 @@ describe("DigiLocker initialization API", () => {
   });
 
   it("issues a short-lived XML proof only after a signed session reports Aadhaar linked", async () => {
-    const sessionProof = jwt.sign(
-      { purpose: "digilocker-session", clientId: "digilocker_client-123" },
-      process.env.JWT_SECRET,
-      { expiresIn: "10m", algorithm: "HS256" }
-    );
+    const sessionProof = makeSessionProof("digilocker_client-123");
     global.fetch.mockResolvedValue({
       ok: true,
       status: 200,
@@ -389,11 +394,7 @@ describe("DigiLocker initialization API", () => {
   });
 
   it("does not issue an XML proof for an incomplete DigiLocker flow", async () => {
-    const sessionProof = jwt.sign(
-      { purpose: "digilocker-session", clientId: "digilocker_client-123" },
-      process.env.JWT_SECRET,
-      { expiresIn: "10m", algorithm: "HS256" }
-    );
+    const sessionProof = makeSessionProof("digilocker_client-123");
     global.fetch.mockResolvedValue(successfulStatusResponse());
 
     const response = await getStatus({ client_id: "digilocker_client-123" }, sessionProof);
@@ -420,6 +421,14 @@ describe("DigiLocker initialization API", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it("requires a session proof to check DigiLocker status", async () => {
+    const response = await getStatus({ client_id: "digilocker_client-123" });
+
+    expect(response.status).toBe(401);
+    expect(response.body.code).toBe("DIGILOCKER_SESSION_PROOF_REQUIRED");
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed client IDs and malformed provider status data", async () => {
     const invalidId = await getStatus({ client_id: "x&remark=bad" });
     expect(invalidId.status).toBe(400);
@@ -439,17 +448,23 @@ describe("DigiLocker initialization API", () => {
         },
       }),
     });
-    const malformed = await getStatus({ client_id: "digilocker_client-123" });
+    const malformed = await getStatus(
+      { client_id: "digilocker_client-123" },
+      makeSessionProof("digilocker_client-123")
+    );
     expect(malformed.status).toBe(502);
     expect(malformed.body.code).toBe("DIGILOCKER_PROVIDER_BAD_RESPONSE");
   });
 
   it("limits paid status checks to five requests per IP in ten minutes", async () => {
     global.fetch.mockImplementation(async () => successfulStatusResponse());
+    const sessionProof = makeSessionProof("digilocker_client-123");
     const responses = [];
 
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      responses.push(await getStatus({ client_id: "digilocker_client-123" }));
+      responses.push(
+        await getStatus({ client_id: "digilocker_client-123" }, sessionProof)
+      );
     }
 
     expect(responses.slice(0, 5).map((response) => response.status)).toEqual(

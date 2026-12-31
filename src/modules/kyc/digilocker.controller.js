@@ -19,6 +19,13 @@ exports.status = async (req, res, next) => {
   try {
     const authorization = String(req.get("authorization") || "");
     const sessionProof = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!sessionProof) {
+      const error = new Error("DigiLocker session proof is required");
+      error.statusCode = 401;
+      error.code = "DIGILOCKER_SESSION_PROOF_REQUIRED";
+      throw error;
+    }
+
     const result = await service.checkDigilockerStatus({
       clientId: req.query.client_id,
       remark: req.query.remark,

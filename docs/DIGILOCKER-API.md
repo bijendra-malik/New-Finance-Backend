@@ -63,9 +63,10 @@ processing Aadhaar documents. This endpoint only initializes the session.
 
 `GET /api/kyc/digilocker/status?client_id=digilocker_...&remark=optional`
 
-Use the `clientId` returned by initialize as `client_id`. The endpoint is
-limited to five checks per IP per ten minutes; use delayed/backoff polling
-because each provider status check is billable.
+Use the `clientId` returned by initialize as `client_id`, and send its
+matching `sessionProof` in the `Authorization` header. The endpoint is limited
+to five checks per IP per ten minutes; use delayed/backoff polling because
+each provider status check is billable.
 
 The backend calls
 `GET {TOTAL_EKYC_BASE_URL}/api/kyc/digilocker/status` with the server-side
@@ -73,8 +74,7 @@ Bearer token and returns only the flow status, completion/failure flags,
 `aadhaarLinked`, and `errorCount`. Provider error descriptions are not exposed
 to the public caller. Responses use `Cache-Control: no-store`.
 
-To obtain XML access, send the initialization `sessionProof` in the
-`Authorization` header:
+Send the initialization `sessionProof` in the `Authorization` header:
 
 ```http
 Authorization: Bearer <sessionProof>
@@ -82,9 +82,8 @@ Authorization: Bearer <sessionProof>
 
 Only when the provider reports `completed: true`, `failed: false`, and
 `aadhaar_linked: true`, the status response also includes `xmlAccessToken`.
-This token is bound to the same `clientId` and expires in five minutes. A
-status request without `sessionProof` can still read status but will not
-receive an XML access token.
+This token is bound to the same `clientId` and expires in five minutes.
+Missing or mismatched session proofs are rejected.
 
 ```json
 {
