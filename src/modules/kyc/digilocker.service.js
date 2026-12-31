@@ -174,7 +174,8 @@ const verifyAddressProof = ({ clientId, address, aadhaarNumber, proof }) => {
     payload?.purpose !== ADDRESS_PROOF_PURPOSE ||
     payload?.clientId !== clientId ||
     payload?.addressHash !== addressDigest(address) ||
-    payload?.aadhaarLast4 !== aadhaarLastFour(aadhaarNumber)
+    !/^\d{4}$/.test(String(payload?.aadhaarLast4 || "")) ||
+    (aadhaarNumber && payload.aadhaarLast4 !== aadhaarLastFour(aadhaarNumber))
   ) {
     throw createError(
       "Aadhaar address proof does not match this client or address",
@@ -182,6 +183,8 @@ const verifyAddressProof = ({ clientId, address, aadhaarNumber, proof }) => {
       "DIGILOCKER_ADDRESS_PROOF_MISMATCH"
     );
   }
+
+  return payload.aadhaarLast4;
 };
 
 const verifyProof = (clientId, proof, purpose, errorCode) => {

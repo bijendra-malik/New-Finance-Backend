@@ -31,6 +31,58 @@ const otp = () =>
     .matches(/^\d{4,8}$/)
     .withMessage("Enter a valid OTP");
 
+const aadhaarProofRules = [
+  body("client_id")
+    .optional()
+    .isString()
+    .bail()
+    .trim()
+    .matches(/^[A-Za-z0-9_-]{6,120}$/)
+    .withMessage("Enter a valid DigiLocker client_id"),
+  body("addressProof")
+    .optional()
+    .isString()
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage("Aadhaar address proof cannot be empty"),
+  body("aadhaarAddress.fullAddress")
+    .optional()
+    .isString()
+    .bail()
+    .trim()
+    .isLength({ min: 3, max: 500 })
+    .withMessage("Aadhaar fullAddress must be between 3 and 500 characters"),
+  body("aadhaarAddress.city")
+    .optional()
+    .isString()
+    .bail()
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage("Aadhaar city must be between 2 and 100 characters"),
+  body("aadhaarAddress.state")
+    .optional()
+    .isString()
+    .bail()
+    .trim()
+    .isLength({ min: 2, max: 100 })
+    .withMessage("Aadhaar state must be between 2 and 100 characters"),
+  body("aadhaarAddress.pincode")
+    .optional()
+    .isString()
+    .bail()
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage("Aadhaar pincode must be a 6-digit Indian PIN code"),
+  body("aadhaarAddress.country")
+    .optional()
+    .isString()
+    .bail()
+    .trim()
+    .isLength({ min: 2, max: 80 })
+    .withMessage("Aadhaar country must be between 2 and 80 characters"),
+];
+
 /**
  * Basic identity and location rules shared by customer and franchise entry.
  * Franchise-only fields are defined in franchise.validator.js.
@@ -65,6 +117,7 @@ const entryFieldRules = [
 /** Step 1 — customer ka entry form. */
 const entryValidator = [
   ...entryFieldRules,
+  ...aadhaarProofRules,
   body("panVerificationToken")
     .trim()
     .notEmpty()
@@ -76,7 +129,12 @@ const entryValidator = [
 const loginRequestValidator = [mobile(), handleValidationErrors];
 
 /** Step 2 — OTP verify. */
-const verifyOtpValidator = [mobile(), otp(), handleValidationErrors];
+const verifyOtpValidator = [
+  mobile(),
+  otp(),
+  ...aadhaarProofRules,
+  handleValidationErrors,
+];
 
 module.exports = {
   entryFieldRules,

@@ -117,7 +117,7 @@ exports.loginRequestOtp = async (req, res, next) => {
 
 /*
 Customer login — Step 2.
-POST /api/auth/login/:product/verify-otp   { mobile, otp }
+POST /api/auth/login/:product/verify-otp   { mobile, otp, ...optional Aadhaar proof }
 
 Login token product-locked nahi hota: customer credit score check karke koi bhi
 loan product choose kar sakta hai.
@@ -128,6 +128,9 @@ exports.loginVerify = async (req, res, next) => {
       mobile: req.body.mobile,
       otp: req.body.otp,
       product: req.body.product,
+      client_id: req.body.client_id,
+      addressProof: req.body.addressProof,
+      aadhaarAddress: req.body.aadhaarAddress,
     });
 
     res.json({

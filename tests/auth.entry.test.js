@@ -47,6 +47,9 @@ jest.mock("../src/modules/kyc/panVerification.service", () => ({
     }
   }),
 }));
+jest.mock("../src/modules/kyc/digilocker.service", () => ({
+  verifyAddressProof: jest.fn(() => "1627"),
+}));
 jest.mock("../src/utils/sendOTP", () => jest.fn());
 jest.mock("../src/utils/generateToken", () => jest.fn(() => "test-token"));
 jest.mock("../src/modules/franchise/franchisePlan.service", () => ({}));
@@ -59,6 +62,7 @@ const sendOTP = require("../src/utils/sendOTP");
 const generateToken = require("../src/utils/generateToken");
 const { USER_ROLE } = require("../src/constants/roles");
 const authController = require("../src/modules/auth/auth.controller");
+const { verifyAddressProof } = require("../src/modules/kyc/digilocker.service");
 const { MODELS } = require("../src/modules/loans/shared/loanModels");
 const {
   hasRecentApplication,
@@ -171,6 +175,80 @@ describe("customer auth entry for existing applications", () => {
       city: "Bulandshahr",
       pincode: "203001",
     });
+  });
+
+  it("stores and returns only a masked Aadhaar after validating the DigiLocker proof", async () => {
+    const aadhaarAddress = {
+      fullAddress: "12 Example Road, Bulandshahr, Uttar Pradesh 203001, India",
+      city: "Bulandshahr",
+      state: "Uttar Pradesh",
+      pincode: "203001",
+      country: "India",
+    };
+    const req = {
+      body: {
+        ...entryBody,
+        product: "home",
+        client_id: "digilocker_client-123",
+        addressProof: "signed-address-proof",
+        aadhaarAddress,
+      },
+    };
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const next = jest.fn();
+
+    await authController.entry(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(verifyAddressProof).toHaveBeenCalledWith({
+      clientId: "digilocker_client-123",
+      address: aadhaarAddress,
+      proof: "signed-address-proof",
+    });
+
+    const pendingEntry = OTP.create.mock.calls[0][0];
+    expect(pendingEntry.pendingDetails).toMatchObject({
+      aadhaarNumberMasked: "XXXX XXXX 1627",
+      country: "India",
+      state: "Uttar Pradesh",
+      city: "Bulandshahr",
+      pincode: "203001",
+    });
+    expect(pendingEntry.pendingDetails).not.toHaveProperty("aadhaarNumber");
+
+    OTP.findOne.mockResolvedValue({
+      ...pendingEntry,
+      createdAt: new Date(),
+      verifiedAt: null,
+      save: jest.fn().mockResolvedValue(undefined),
+    });
+
+    const result = await verifyEntry({
+      mobile: entryBody.mobile,
+      otp: pendingEntry.otp,
+      expectedRole: USER_ROLE.CUSTOMER,
+    });
+
+    expect(result.user.aadhaarNumberMasked).toBe("XXXX XXXX 1627");
+  });
+
+  it("rejects incomplete DigiLocker proof data before sending an entry OTP", async () => {
+    await expect(
+      startEntry({
+        role: USER_ROLE.CUSTOMER,
+        product: "home",
+        body: { ...entryBody, client_id: "digilocker_client-123" },
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Complete DigiLocker Aadhaar address proof is required",
+    });
+
+    expect(OTP.create).not.toHaveBeenCalled();
+    expect(sendOTP).not.toHaveBeenCalled();
   });
 
   it("does not create or send an OTP when the direct customer entry has no PAN proof", async () => {
@@ -586,6 +664,47 @@ describe("customer login (phone OTP)", () => {
     expect(hasRecentApplication).toHaveBeenCalledWith(MODELS.goldLoan, "u1");
     expect(generateToken).toHaveBeenCalledWith(expect.anything(), { login: true });
     expect(OTP.deleteMany).toHaveBeenCalledWith({ mobile: "9876543210", purpose: "login" });
+  });
+
+  it("updates and returns the masked Aadhaar when a login includes a valid address proof", async () => {
+    const account = {
+      _id: "u1",
+      mobile: "9876543210",
+      role: USER_ROLE.CUSTOMER,
+      customerId: "CUST000001",
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    const aadhaarAddress = {
+      fullAddress: "12 Example Road, Pune, Maharashtra 411001, India",
+      city: "Pune",
+      state: "Maharashtra",
+      pincode: "411001",
+      country: "India",
+    };
+    OTP.findOne.mockResolvedValue({
+      mobile: "9876543210",
+      otp: "123456",
+      save: jest.fn().mockResolvedValue(undefined),
+    });
+    User.findOne.mockResolvedValue(account);
+
+    const result = await verifyLogin({
+      mobile: "9876543210",
+      otp: "123456",
+      product: "projectLoan",
+      client_id: "digilocker_client-123",
+      addressProof: "signed-address-proof",
+      aadhaarAddress,
+    });
+
+    expect(verifyAddressProof).toHaveBeenCalledWith({
+      clientId: "digilocker_client-123",
+      address: aadhaarAddress,
+      proof: "signed-address-proof",
+    });
+    expect(account.aadhaarNumberMasked).toBe("XXXX XXXX 1627");
+    expect(result.user.aadhaarNumberMasked).toBe("XXXX XXXX 1627");
+    expect(account).not.toHaveProperty("aadhaarNumber");
   });
 
   it("rejects a wrong OTP", async () => {

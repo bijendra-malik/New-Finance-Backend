@@ -80,6 +80,7 @@ const userSchema = new mongoose.Schema(
        karta hai, isliye loan form inhe dobara nahi maangta. */
     dob: { type: Date, default: null },
     panNumber: { type: String, trim: true, uppercase: true, default: "" },
+    aadhaarNumberMasked: { type: String, trim: true, default: "" },
 
     /* Location captured at entry (kept on the account so every loan /
        franchise form can pre-fill it). */
