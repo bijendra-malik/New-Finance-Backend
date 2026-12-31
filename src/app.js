@@ -66,6 +66,7 @@ app.get("/", (req, res) => {
 
 app.use("/api/auth", require("./modules/auth/auth.routes"));
 app.use("/api/kyc/pan", require("./modules/kyc/panVerification.routes"));
+app.use("/api/kyc/digilocker", require("./modules/kyc/digilocker.routes"));
 
 app.use("/api/franchise", require("./modules/franchise/franchise.routes"));
 

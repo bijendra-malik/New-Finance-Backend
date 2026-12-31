@@ -216,6 +216,29 @@ const panVerificationLimiter = rateLimit({
   },
 });
 
+// DigiLocker initialization creates a paid provider session.
+const digilockerInitializeLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many DigiLocker attempts. Please try again later.",
+  },
+});
+
+const digilockerStatusLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many DigiLocker status checks. Please try again later.",
+  },
+});
+
 module.exports = {
   otpRequestLimiter,
   otpVerifyLimiter,
@@ -232,4 +255,6 @@ module.exports = {
   creditScoreOrderLimiter,
   creditScoreStatusLimiter,
   panVerificationLimiter,
+  digilockerInitializeLimiter,
+  digilockerStatusLimiter,
 };
