@@ -1,5 +1,3 @@
-const mongoose = require("mongoose");
-
 const Continent = require("./models/continent.model");
 const Country = require("./models/country.model");
 const State = require("./models/state.model");
