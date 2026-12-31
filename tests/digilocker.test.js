@@ -493,6 +493,7 @@ describe("DigiLocker initialization API", () => {
           client_id: "digilocker_client-123",
           aadhaar_xml_data: {
             full_address: "12 Example Road, Pune, Maharashtra 411001, India",
+            masked_aadhaar: "XXXXXXXXXXXX1627",
             zip: "411001",
             address: {
               vtc: "Pune",
@@ -508,6 +509,7 @@ describe("DigiLocker initialization API", () => {
     const response = await postAddressMatch(
       {
         client_id: "digilocker_client-123",
+        aadhaarNumber: "123456781627",
         address: {
           fullAddress: "1 Other Road",
           city: "Mumbai",
@@ -527,6 +529,7 @@ describe("DigiLocker initialization API", () => {
     expect(response.headers["cache-control"]).toBe("no-store");
     expect(response.body).toMatchObject({
       success: true,
+      aadhaarNumberMatch: true,
       addressMatch: false,
       mismatches: ["fullAddress", "city", "pincode"],
       aadhaarAddress: {
@@ -549,6 +552,7 @@ describe("DigiLocker initialization API", () => {
       purpose: "digilocker-aadhaar-address",
       clientId: "digilocker_client-123",
       addressHash: expect.any(String),
+      aadhaarLast4: "1627",
     });
     expect(proofPayload.addressHash).not.toContain("Pune");
     const canonicalAddress = response.body.aadhaarAddress;
@@ -556,6 +560,7 @@ describe("DigiLocker initialization API", () => {
       digilockerService.verifyAddressProof({
         clientId: "digilocker_client-123",
         address: canonicalAddress,
+        aadhaarNumber: "123456781627",
         proof: response.body.addressProof,
       })
     ).not.toThrow();
@@ -563,6 +568,15 @@ describe("DigiLocker initialization API", () => {
       digilockerService.verifyAddressProof({
         clientId: "digilocker_client-123",
         address: { ...canonicalAddress, city: "Mumbai" },
+        aadhaarNumber: "123456781627",
+        proof: response.body.addressProof,
+      })
+    ).toThrow(expect.objectContaining({ code: "DIGILOCKER_ADDRESS_PROOF_MISMATCH" }));
+    expect(() =>
+      digilockerService.verifyAddressProof({
+        clientId: "digilocker_client-123",
+        address: canonicalAddress,
+        aadhaarNumber: "999999991234",
         proof: response.body.addressProof,
       })
     ).toThrow(expect.objectContaining({ code: "DIGILOCKER_ADDRESS_PROOF_MISMATCH" }));
@@ -587,6 +601,7 @@ describe("DigiLocker initialization API", () => {
           client_id: "digilocker_client-123",
           aadhaar_xml_data: {
             full_address: "12, Example Road. Pune",
+            masked_aadhaar: "XXXXXXXXXXXX1627",
             zip: "411001",
             address: {
               vtc: "Pune",
@@ -601,6 +616,7 @@ describe("DigiLocker initialization API", () => {
     const response = await postAddressMatch(
       {
         client_id: "digilocker_client-123",
+        aadhaarNumber: "123456781627",
         address: {
           fullAddress: "12 example road pune",
           city: "PUNE",
@@ -617,14 +633,70 @@ describe("DigiLocker initialization API", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(response.body.aadhaarNumberMatch).toBe(true);
     expect(response.body.addressMatch).toBe(true);
     expect(response.body.mismatches).toEqual([]);
     expect(response.body).not.toHaveProperty("data");
   });
 
+  it("does not return address data or a proof when the Aadhaar suffix does not match", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-XML-123",
+        data: {
+          client_id: "digilocker_client-123",
+          aadhaar_xml_data: {
+            full_address: "12 Example Road, Pune, Maharashtra 411001, India",
+            masked_aadhaar: "XXXXXXXXXXXX1627",
+            zip: "411001",
+            address: {
+              vtc: "Pune",
+              state: "Maharashtra",
+              country: "India",
+            },
+          },
+        },
+      }),
+    });
+
+    const response = await postAddressMatch(
+      {
+        client_id: "digilocker_client-123",
+        aadhaarNumber: "123456781234",
+        address: {
+          fullAddress: "12 Example Road, Pune, Maharashtra 411001, India",
+          city: "Pune",
+          state: "Maharashtra",
+          pincode: "411001",
+          country: "India",
+        },
+      },
+      jwt.sign(
+        { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_client-123" },
+        process.env.JWT_SECRET,
+        { expiresIn: "5m", algorithm: "HS256" }
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      success: true,
+      aadhaarNumberMatch: false,
+      addressMatch: false,
+      mismatches: ["aadhaarNumber"],
+    });
+    expect(response.body).not.toHaveProperty("aadhaarAddress");
+    expect(response.body).not.toHaveProperty("addressProof");
+    expect(JSON.stringify(response.body)).not.toContain("123456781234");
+  });
+
   it("requires XML proof and valid address fields before provider access", async () => {
     const body = {
       client_id: "digilocker_client-123",
+      aadhaarNumber: "123456781627",
       address: {
         fullAddress: "12 Example Road",
         city: "Pune",
@@ -644,9 +716,16 @@ describe("DigiLocker initialization API", () => {
     );
     expect(invalidAddress.status).toBe(400);
     expect(global.fetch).not.toHaveBeenCalled();
+
+    const invalidAadhaar = await postAddressMatch(
+      { ...body, aadhaarNumber: "1234" },
+      "a-valid-shaped-proof-is-not-needed-here"
+    );
+    expect(invalidAadhaar.status).toBe(400);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it("rejects incomplete provider address data instead of issuing an address proof", async () => {
+  it("fails explicitly if the provider omits the masked Aadhaar reference", async () => {
     global.fetch.mockResolvedValue({
       ok: true,
       status: 200,
@@ -665,6 +744,47 @@ describe("DigiLocker initialization API", () => {
     const response = await postAddressMatch(
       {
         client_id: "digilocker_client-123",
+        aadhaarNumber: "123456781627",
+        address: {
+          fullAddress: "Example address",
+          city: "Pune",
+          state: "Maharashtra",
+          pincode: "411001",
+          country: "India",
+        },
+      },
+      jwt.sign(
+        { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_client-123" },
+        process.env.JWT_SECRET,
+        { expiresIn: "5m", algorithm: "HS256" }
+      )
+    );
+
+    expect(response.status).toBe(502);
+    expect(response.body.code).toBe("DIGILOCKER_AADHAAR_REFERENCE_MISSING");
+  });
+
+  it("rejects incomplete provider address data instead of issuing an address proof", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-XML-123",
+        data: {
+          client_id: "digilocker_client-123",
+          aadhaar_xml_data: {
+            full_address: "Example address",
+            masked_aadhaar: "XXXXXXXXXXXX1627",
+          },
+        },
+      }),
+    });
+
+    const response = await postAddressMatch(
+      {
+        client_id: "digilocker_client-123",
+        aadhaarNumber: "123456781627",
         address: {
           fullAddress: "Example address",
           city: "Pune",
@@ -763,6 +883,7 @@ describe("DigiLocker initialization API", () => {
           client_id: "digilocker_client-123",
           aadhaar_xml_data: {
             full_address: "12 Example Road, Pune, Maharashtra 411001, India",
+            masked_aadhaar: "XXXXXXXXXXXX1627",
             zip: "411001",
             address: {
               vtc: "Pune",
@@ -780,6 +901,7 @@ describe("DigiLocker initialization API", () => {
     );
     const body = {
       client_id: "digilocker_client-123",
+      aadhaarNumber: "123456781627",
       address: {
         fullAddress: "12 Example Road, Pune, Maharashtra 411001, India",
         city: "Pune",

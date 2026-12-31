@@ -77,6 +77,7 @@ exports.addressMatch = async (req, res, next) => {
 
     const result = await service.matchAadhaarAddress({
       clientId: req.body.client_id,
+      aadhaarNumber: req.body.aadhaarNumber,
       xmlAccessToken,
       remark: req.body.remark,
       address: req.body.address,

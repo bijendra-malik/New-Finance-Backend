@@ -86,6 +86,9 @@ const normalizeAddress = (address) =>
     ])
   );
 
+const aadhaarLastFour = (aadhaarNumber) =>
+  String(aadhaarNumber || "").replace(/\D/g, "").slice(-4);
+
 const addressDigest = (address) =>
   createHash("sha256").update(JSON.stringify(normalizeAddress(address))).digest("hex");
 
@@ -140,18 +143,19 @@ const extractAadhaarAddress = (result) => {
   return { fullAddress, city, state, pincode, country };
 };
 
-const issueAddressProof = (clientId, address) =>
+const issueAddressProof = (clientId, address, aadhaarNumber) =>
   jwt.sign(
     {
       purpose: ADDRESS_PROOF_PURPOSE,
       clientId,
       addressHash: addressDigest(address),
+      aadhaarLast4: aadhaarLastFour(aadhaarNumber),
     },
     getSigningSecret(),
     { expiresIn: "10m", algorithm: "HS256" }
   );
 
-const verifyAddressProof = ({ clientId, address, proof }) => {
+const verifyAddressProof = ({ clientId, address, aadhaarNumber, proof }) => {
   let payload;
   const secret = getSigningSecret();
   try {
@@ -169,7 +173,8 @@ const verifyAddressProof = ({ clientId, address, proof }) => {
   if (
     payload?.purpose !== ADDRESS_PROOF_PURPOSE ||
     payload?.clientId !== clientId ||
-    payload?.addressHash !== addressDigest(address)
+    payload?.addressHash !== addressDigest(address) ||
+    payload?.aadhaarLast4 !== aadhaarLastFour(aadhaarNumber)
   ) {
     throw createError(
       "Aadhaar address proof does not match this client or address",
@@ -509,6 +514,7 @@ const fetchAadhaarXml = async ({ clientId, sessionProof, remark }) => {
 
 const matchAadhaarAddress = async ({
   clientId,
+  aadhaarNumber,
   xmlAccessToken,
   remark,
   address,
@@ -518,6 +524,28 @@ const matchAadhaarAddress = async ({
     sessionProof: xmlAccessToken,
     remark,
   });
+  const maskedAadhaar = String(
+    result?.data?.aadhaar_xml_data?.masked_aadhaar || ""
+  ).replace(/\D/g, "");
+  if (maskedAadhaar.length < 4) {
+    throw createError(
+      "DigiLocker provider did not return a masked Aadhaar reference",
+      502,
+      "DIGILOCKER_AADHAAR_REFERENCE_MISSING"
+    );
+  }
+  const aadhaarNumberMatch =
+    /^\d{12}$/.test(String(aadhaarNumber || "")) &&
+    aadhaarLastFour(aadhaarNumber) === maskedAadhaar.slice(-4);
+
+  if (!aadhaarNumberMatch) {
+    return {
+      aadhaarNumberMatch: false,
+      addressMatch: false,
+      mismatches: ["aadhaarNumber"],
+    };
+  }
+
   const aadhaarAddress = extractAadhaarAddress(result);
   const submittedAddress = normalizeAddress(address);
   const canonicalAddress = normalizeAddress(aadhaarAddress);
@@ -526,10 +554,11 @@ const matchAadhaarAddress = async ({
   );
 
   return {
+    aadhaarNumberMatch: true,
     addressMatch: mismatches.length === 0,
     mismatches,
     aadhaarAddress,
-    addressProof: issueAddressProof(clientId, aadhaarAddress),
+    addressProof: issueAddressProof(clientId, aadhaarAddress, aadhaarNumber),
     proofExpiresIn: 600,
   };
 };

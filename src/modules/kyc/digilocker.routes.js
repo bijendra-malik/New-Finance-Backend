@@ -88,6 +88,10 @@ router.post(
       .trim()
       .matches(/^[A-Za-z0-9_-]{6,120}$/)
       .withMessage("Enter a valid DigiLocker client_id"),
+    body("aadhaarNumber")
+      .trim()
+      .matches(/^\d{12}$/)
+      .withMessage("Enter a valid 12-digit Aadhaar number"),
     body("remark")
       .optional()
       .isString()

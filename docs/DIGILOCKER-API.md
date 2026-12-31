@@ -131,9 +131,10 @@ proof is issued only from a completed, Aadhaar-linked provider status result.
 `POST /api/kyc/digilocker/address-match`
 
 Send the same `xmlAccessToken` returned by a successful status check. The
-backend fetches the provider XML directly, compares the entered address, and
-returns only the mapped address fields—not the XML, photo, Aadhaar number, or
-signed XML URL.
+backend fetches the provider XML directly, checks the entered Aadhaar number's
+last four digits against DigiLocker’s masked Aadhaar, compares the entered
+address, and returns only the mapped address fields—not the XML, photo, full
+Aadhaar number, or signed XML URL. The full Aadhaar number is not stored.
 
 ```http
 Authorization: Bearer <xmlAccessToken>
@@ -143,6 +144,7 @@ Content-Type: application/json
 ```json
 {
   "client_id": "digilocker_...",
+  "aadhaarNumber": "123456781627",
   "address": {
     "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
     "city": "Pune",
@@ -152,6 +154,11 @@ Content-Type: application/json
   }
 }
 ```
+
+`aadhaarNumber` must be a 12-digit number. Since DigiLocker returns a masked
+number, this endpoint can only compare the last four digits; the completed
+DigiLocker flow is what verifies the linked Aadhaar. It does not perform
+independent full-number Aadhaar OTP verification.
 
 `fullAddress`, `city`, `state`, `pincode`, and `country` are all required.
 `pincode` must be a six-digit Indian PIN code. Comparison ignores letter case,
@@ -165,6 +172,7 @@ Success response (including when fields differ):
 ```json
 {
   "success": true,
+  "aadhaarNumberMatch": true,
   "addressMatch": false,
   "mismatches": ["fullAddress", "city", "pincode"],
   "aadhaarAddress": {
@@ -179,13 +187,15 @@ Success response (including when fields differ):
 }
 ```
 
-On mismatch, replace the entered fields with `aadhaarAddress` before
-continuing. The short-lived `addressProof` is signed by the backend and bound
-to the `client_id` and normalized Aadhaar address; it contains an address
-digest, not the address itself. Keep it only in memory/session storage and do
-not log or persist the Aadhaar address unnecessarily. The endpoint is limited
-to three checks per IP per ten minutes and responses use `Cache-Control:
-no-store` / `Pragma: no-cache`.
+If `aadhaarNumberMatch` is false, no address or proof is returned. If the
+number suffix matches but address fields differ, replace the entered fields
+with `aadhaarAddress` before continuing. The short-lived `addressProof` is
+signed by the backend and bound to the `client_id`, the Aadhaar number's last
+four digits, and the normalized Aadhaar address; it contains an address
+digest, not the address or full Aadhaar number. Keep it only in
+memory/session storage and do not log or persist sensitive values
+unnecessarily. The endpoint is limited to three checks per IP per ten minutes
+and responses use `Cache-Control: no-store` / `Pragma: no-cache`.
 
 Rollout note: this API currently does not make `addressProof` mandatory on
 `POST /api/auth/:product`, so existing registration clients continue to work.
