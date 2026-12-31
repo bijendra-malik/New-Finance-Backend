@@ -73,9 +73,10 @@ const issueXmlProof = (clientId) =>
   );
 
 const verifyProof = (clientId, proof, purpose, errorCode) => {
+  const secret = getSigningSecret();
   let payload;
   try {
-    payload = jwt.verify(String(proof || ""), getSigningSecret(), {
+    payload = jwt.verify(String(proof || ""), secret, {
       algorithms: ["HS256"],
     });
   } catch {
@@ -197,7 +198,7 @@ const initializeDigilocker = async ({
     !clientId ||
     !launchUrl ||
     launchUrl.protocol !== "https:" ||
-    !Number.isFinite(expirySeconds) ||
+    !Number.isInteger(expirySeconds) ||
     expirySeconds <= 0
   ) {
     throw createError(
@@ -309,6 +310,7 @@ const checkDigilockerStatus = async ({ clientId, remark, sessionProof }) => {
 
   if (
     sessionProof &&
+    status.status === "completed" &&
     status.completed &&
     !status.failed &&
     status.aadhaarLinked

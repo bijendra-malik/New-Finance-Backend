@@ -403,6 +403,32 @@ describe("DigiLocker initialization API", () => {
     expect(response.body).not.toHaveProperty("xmlAccessToken");
   });
 
+  it("does not issue an XML proof when status text conflicts with completion flags", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-STATUS-123",
+        data: {
+          status: "client_initiated",
+          completed: true,
+          failed: false,
+          error_count: 0,
+          aadhaar_linked: true,
+        },
+      }),
+    });
+
+    const response = await getStatus(
+      { client_id: "digilocker_client-123" },
+      makeSessionProof("digilocker_client-123")
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).not.toHaveProperty("xmlAccessToken");
+  });
+
   it("requires a matching short-lived XML proof before calling the provider", async () => {
     const mismatchedProof = jwt.sign(
       { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_other-client" },
@@ -426,6 +452,20 @@ describe("DigiLocker initialization API", () => {
 
     expect(response.status).toBe(401);
     expect(response.body.code).toBe("DIGILOCKER_SESSION_PROOF_REQUIRED");
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("reports missing JWT configuration instead of treating it as an invalid proof", async () => {
+    const sessionProof = makeSessionProof("digilocker_client-123");
+    delete process.env.JWT_SECRET;
+
+    const response = await getStatus(
+      { client_id: "digilocker_client-123" },
+      sessionProof
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe("DIGILOCKER_NOT_CONFIGURED");
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
