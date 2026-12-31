@@ -88,18 +88,9 @@ const loginRequestValidator = [mobile(), handleValidationErrors];
 /** Step 2 — OTP verify. */
 const verifyOtpValidator = [mobile(), otp(), handleValidationErrors];
 
-/** Existing customer login can optionally capture a masked Aadhaar number. */
-const loginVerifyOtpValidator = [
-  mobile(),
-  otp(),
-  aadhaarNumber(),
-  handleValidationErrors,
-];
-
 module.exports = {
   entryFieldRules,
   entryValidator,
   loginRequestValidator,
-  loginVerifyOtpValidator,
   verifyOtpValidator,
 };

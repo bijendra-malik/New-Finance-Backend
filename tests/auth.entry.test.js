@@ -646,7 +646,7 @@ describe("customer login (phone OTP)", () => {
     expect(OTP.deleteMany).toHaveBeenCalledWith({ mobile: "9876543210", purpose: "login" });
   });
 
-  it("updates and returns only the masked Aadhaar number when supplied at login", async () => {
+  it("keeps login phone-OTP-only and does not capture Aadhaar", async () => {
     const account = {
       _id: "u1",
       mobile: "9876543210",
@@ -668,9 +668,9 @@ describe("customer login (phone OTP)", () => {
       aadhaarNumber: "123456781627",
     });
 
-    expect(account.aadhaarNumberMasked).toBe("XXXX XXXX 1627");
-    expect(account.aadhaarVerified).toBe(false);
-    expect(result.user.aadhaarNumberMasked).toBe("XXXX XXXX 1627");
+    expect(account.aadhaarNumberMasked).toBeUndefined();
+    expect(account.aadhaarVerified).toBeUndefined();
+    expect(result.user.aadhaarNumberMasked).toBe("");
     expect(result.user.aadhaarVerified).toBe(false);
     expect(account).not.toHaveProperty("aadhaarNumber");
   });

@@ -649,7 +649,6 @@ const verifyLogin = async ({
   mobile,
   otp,
   product,
-  aadhaarNumber,
 } = {}) => {
   const number = cleanText(mobile);
   const submittedOtp = cleanText(otp);
@@ -671,11 +670,6 @@ const verifyLogin = async ({
   }
   if (account.role === USER_ROLE.FRANCHISE) {
     throw badRequest("Franchise accounts must login with their franchise ID and password.");
-  }
-
-  if (cleanText(aadhaarNumber)) {
-    account.aadhaarNumberMasked = maskAadhaarNumber(aadhaarNumber);
-    account.aadhaarVerified = false;
   }
 
   const recentApplication = await hasRecentApplication(

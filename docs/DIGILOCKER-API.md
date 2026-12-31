@@ -200,8 +200,8 @@ and responses use `Cache-Control: no-store` / `Pragma: no-cache`.
 ## Capture an Aadhaar number in auth
 
 The customer auth entry request can include an `aadhaarNumber` field containing
-12 digits. Existing customer login OTP verification can also accept this field.
-The backend stores and returns only `aadhaarNumberMasked`, for example
+12 digits. Login remains phone-and-OTP-only and does not accept or capture
+Aadhaar. The backend stores and returns only `aadhaarNumberMasked`, for example
 `XXXX XXXX 1627`; the full Aadhaar number is not persisted or returned.
 
 ```json
@@ -221,7 +221,7 @@ The backend stores and returns only `aadhaarNumberMasked`, for example
 }
 ```
 
-After mobile OTP verification, the auth response includes
+After signup mobile OTP verification, the auth response includes
 `user.aadhaarNumberMasked` and `user.aadhaarVerified`. A number supplied only
 to auth is captured but **not verified**; `aadhaarVerified` is `false`.
 The separate DigiLocker address-match flow compares the entered number's last
