@@ -100,7 +100,12 @@ router.post(
       .trim()
       .isLength({ max: 100 })
       .withMessage("remark must be 100 characters or fewer"),
+    body("address")
+      .optional()
+      .isObject()
+      .withMessage("address must be an object"),
     body("address.fullAddress")
+      .if(body("address").exists())
       .isString()
       .withMessage("fullAddress is required")
       .bail()
@@ -108,6 +113,7 @@ router.post(
       .isLength({ min: 3, max: 500 })
       .withMessage("fullAddress must be between 3 and 500 characters"),
     body("address.city")
+      .if(body("address").exists())
       .isString()
       .withMessage("city is required")
       .bail()
@@ -115,6 +121,7 @@ router.post(
       .isLength({ min: 2, max: 100 })
       .withMessage("city must be between 2 and 100 characters"),
     body("address.state")
+      .if(body("address").exists())
       .isString()
       .withMessage("state is required")
       .bail()
@@ -122,6 +129,7 @@ router.post(
       .isLength({ min: 2, max: 100 })
       .withMessage("state must be between 2 and 100 characters"),
     body("address.pincode")
+      .if(body("address").exists())
       .isString()
       .withMessage("pincode is required")
       .bail()
@@ -129,6 +137,7 @@ router.post(
       .matches(/^\d{6}$/)
       .withMessage("pincode must be a 6-digit Indian PIN code"),
     body("address.country")
+      .if(body("address").exists())
       .isString()
       .withMessage("country is required")
       .bail()

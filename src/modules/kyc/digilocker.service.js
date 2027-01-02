@@ -550,7 +550,9 @@ const matchAadhaarAddress = async ({
   }
 
   const aadhaarAddress = extractAadhaarAddress(result);
-  const submittedAddress = normalizeAddress(address);
+  /* Client address optional hai — na ho to Aadhaar se hi auto-fill hota hai. */
+  const autoFilled = !address || typeof address !== "object" || Array.isArray(address);
+  const submittedAddress = normalizeAddress(autoFilled ? aadhaarAddress : address);
   const canonicalAddress = normalizeAddress(aadhaarAddress);
   const mismatches = ADDRESS_FIELDS.filter(
     (field) => submittedAddress[field] !== canonicalAddress[field]
@@ -559,7 +561,9 @@ const matchAadhaarAddress = async ({
   return {
     aadhaarNumberMatch: true,
     addressMatch: mismatches.length === 0,
+    autoFilled,
     mismatches,
+    address: aadhaarAddress,
     aadhaarAddress,
     addressProof: issueAddressProof(clientId, aadhaarAddress, aadhaarNumber),
     proofExpiresIn: 600,

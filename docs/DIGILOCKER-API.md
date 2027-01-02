@@ -144,14 +144,7 @@ Content-Type: application/json
 ```json
 {
   "client_id": "digilocker_...",
-  "aadhaarNumber": "123456781627",
-  "address": {
-    "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
-    "city": "Pune",
-    "state": "Maharashtra",
-    "pincode": "411001",
-    "country": "India"
-  }
+  "aadhaarNumber": "123456781627"
 }
 ```
 
@@ -160,12 +153,16 @@ number, this endpoint can only compare the last four digits; the completed
 DigiLocker flow is what verifies the linked Aadhaar. It does not perform
 independent full-number Aadhaar OTP verification.
 
-`fullAddress`, `city`, `state`, `pincode`, and `country` are all required.
-`pincode` must be a six-digit Indian PIN code. Comparison ignores letter case,
-Unicode compatibility differences, whitespace, and punctuation; it does not
-perform fuzzy or semantic matching. The provider's `vtc` is used as city when
-available, falling back to district. Missing required Aadhaar address data
-fails closed rather than returning an unverified proof.
+`address` is optional. Do not send it to auto-fill the address from Aadhaar:
+the response returns the mapped Aadhaar address, `addressMatch: true`, and
+`autoFilled: true`. If `address` is sent, `fullAddress`, `city`, `state`,
+`pincode`, and `country` are all required and the backend compares them with
+the Aadhaar address. `pincode` must be a six-digit Indian PIN code. Comparison
+ignores letter case, Unicode compatibility differences, whitespace, and
+punctuation; it does not perform fuzzy or semantic matching. The provider's
+`vtc` is used as city when available, falling back to district. Missing
+required Aadhaar address data fails closed rather than returning an unverified
+proof.
 
 Success response (including when fields differ):
 

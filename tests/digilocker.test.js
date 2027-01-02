@@ -639,6 +639,70 @@ describe("DigiLocker initialization API", () => {
     expect(response.body).not.toHaveProperty("data");
   });
 
+  it("auto-fills the address from Aadhaar when the client sends no address", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jest.fn().mockResolvedValue({
+        status: "success",
+        transaction_id: "TXN-XML-123",
+        data: {
+          client_id: "digilocker_client-123",
+          aadhaar_xml_data: {
+            full_address: "12 Example Road, Pune, Maharashtra 411001, India",
+            masked_aadhaar: "XXXXXXXXXXXX1627",
+            zip: "411001",
+            address: {
+              vtc: "Pune",
+              state: "Maharashtra",
+              country: "India",
+            },
+          },
+        },
+      }),
+    });
+
+    const response = await postAddressMatch(
+      {
+        client_id: "digilocker_client-123",
+        aadhaarNumber: "123456781627",
+      },
+      jwt.sign(
+        { purpose: "digilocker-aadhaar-xml", clientId: "digilocker_client-123" },
+        process.env.JWT_SECRET,
+        { expiresIn: "5m", algorithm: "HS256" }
+      )
+    );
+
+    expect(response.status).toBe(200);
+    const expectedAddress = {
+      fullAddress: "12 Example Road, Pune, Maharashtra 411001, India",
+      city: "Pune",
+      state: "Maharashtra",
+      pincode: "411001",
+      country: "India",
+    };
+    expect(response.body).toMatchObject({
+      success: true,
+      aadhaarNumberMatch: true,
+      addressMatch: true,
+      autoFilled: true,
+      mismatches: [],
+      address: expectedAddress,
+      aadhaarAddress: expectedAddress,
+      addressProof: expect.any(String),
+      proofExpiresIn: 600,
+    });
+    expect(() =>
+      digilockerService.verifyAddressProof({
+        clientId: "digilocker_client-123",
+        address: response.body.address,
+        aadhaarNumber: "123456781627",
+        proof: response.body.addressProof,
+      })
+    ).not.toThrow();
+  });
+
   it("does not return address data or a proof when the Aadhaar suffix does not match", async () => {
     global.fetch.mockResolvedValue({
       ok: true,
