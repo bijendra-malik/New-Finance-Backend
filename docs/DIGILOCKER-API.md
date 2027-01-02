@@ -81,9 +81,11 @@ Authorization: Bearer <sessionProof>
 ```
 
 Only when the provider reports `completed: true`, `failed: false`, and
-`aadhaar_linked: true`, the status response also includes `xmlAccessToken`.
-This token is bound to the same `clientId` and expires in five minutes.
-Missing or mismatched session proofs are rejected.
+`aadhaar_linked: true`, the status response also includes `xmlAccessToken`
+and the Aadhaar address (`address`, auto-filled from the Aadhaar XML). This
+token is bound to the same `clientId` and expires in five minutes. Missing or
+mismatched session proofs are rejected. If the XML fetch fails, the response
+still has the status and `xmlAccessToken`, without `address`.
 
 ```json
 {
@@ -94,7 +96,14 @@ Missing or mismatched session proofs are rejected.
   "failed": false,
   "aadhaarLinked": true,
   "errorCount": 0,
-  "xmlAccessToken": "<five-minute-proof>"
+  "xmlAccessToken": "<five-minute-proof>",
+  "address": {
+    "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
+    "city": "Pune",
+    "state": "Maharashtra",
+    "pincode": "411001",
+    "country": "India"
+  }
 }
 ```
 

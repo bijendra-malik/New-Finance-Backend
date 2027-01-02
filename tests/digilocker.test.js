@@ -428,6 +428,65 @@ describe("DigiLocker initialization API", () => {
     });
   });
 
+  it("returns the Aadhaar address in status when the flow is completed", async () => {
+    const sessionProof = makeSessionProof("digilocker_client-123");
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue({
+          status: "success",
+          transaction_id: "TXN-STATUS-123",
+          data: {
+            status: "completed",
+            completed: true,
+            failed: false,
+            error_count: 0,
+            aadhaar_linked: true,
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue({
+          status: "success",
+          transaction_id: "TXN-XML-123",
+          data: {
+            client_id: "digilocker_client-123",
+            aadhaar_xml_data: {
+              full_address: "12 Example Road, Pune, Maharashtra 411001, India",
+              masked_aadhaar: "XXXXXXXXXXXX1627",
+              zip: "411001",
+              address: {
+                vtc: "Pune",
+                state: "Maharashtra",
+                country: "India",
+              },
+            },
+          },
+        }),
+      });
+
+    const response = await getStatus({ client_id: "digilocker_client-123" }, sessionProof);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      success: true,
+      completed: true,
+      aadhaarLinked: true,
+      xmlAccessToken: expect.any(String),
+      address: {
+        fullAddress: "12 Example Road, Pune, Maharashtra 411001, India",
+        city: "Pune",
+        state: "Maharashtra",
+        pincode: "411001",
+        country: "India",
+      },
+    });
+    expect(response.body).not.toHaveProperty("aadhaarAddress");
+  });
+
   it("does not issue an XML proof for an incomplete DigiLocker flow", async () => {
     const sessionProof = makeSessionProof("digilocker_client-123");
     global.fetch.mockResolvedValue(successfulStatusResponse());

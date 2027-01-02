@@ -430,7 +430,20 @@ const checkDigilockerStatus = async ({ clientId, remark, sessionProof }) => {
     !status.failed &&
     status.aadhaarLinked
   ) {
-    status.xmlAccessToken = issueXmlProof(id);
+    const xmlAccessToken = issueXmlProof(id);
+    status.xmlAccessToken = xmlAccessToken;
+
+    /* Address auto-fill: XML se mapped address status response me hi de do. */
+    try {
+      const xmlResult = await fetchAadhaarXml({
+        clientId: id,
+        sessionProof: xmlAccessToken,
+        remark,
+      });
+      status.address = extractAadhaarAddress(xmlResult);
+    } catch {
+      /* XML fetch fail ho to status aur xmlAccessToken phir bhi milte hain. */
+    }
   }
 
   return status;
