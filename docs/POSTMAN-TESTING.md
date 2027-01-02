@@ -33,16 +33,12 @@ adminFranchiseId = (admin list se — Mongo _id)
 
 ### OTP kahan milega? (important)
 
-SMS OTP ke liye production-like setup me 2Factor configure karein. Setup steps aur
-required environment variables [SMS-OTP-SETUP.md](./SMS-OTP-SETUP.md) me hain.
+SMS OTP ke liye production me 2Factor configure karein (`TWO_FACTOR_API_KEY` aur
+`TWO_FACTOR_OTP_TEMPLATE_NAME`; details `.env.example` me hain).
 Development/test me provider configure na ho to OTP server console me print hota hai:
 
 ```
-====================================
-📱 Sending OTP...
-Mobile : 9876543210
-OTP    : 482913
-====================================
+Development OTP for ****3210: 482913
 ```
 
 Do tareeke:
