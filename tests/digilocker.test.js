@@ -184,10 +184,9 @@ beforeAll((done) => {
 });
 
 beforeEach(() => {
-  digilockerInitializeLimiter.resetKey("::ffff:127.0.0.1");
-  digilockerStatusLimiter.resetKey("::ffff:127.0.0.1");
-  digilockerXmlLimiter.resetKey("::ffff:127.0.0.1");
-  digilockerAddressMatchLimiter.resetKey("::ffff:127.0.0.1");
+  [digilockerInitializeLimiter, digilockerStatusLimiter, digilockerXmlLimiter, digilockerAddressMatchLimiter].forEach(
+    (limiter) => limiter.resetKey("127.0.0.1")
+  );
   process.env.TOTAL_EKYC_BASE_URL = "https://test.totalekyc.example";
   process.env.TOTAL_EKYC_TOKEN = "server-only-token";
   process.env.DIGILOCKER_REDIRECT_URL = "https://app.example/kyc/digilocker/return";
