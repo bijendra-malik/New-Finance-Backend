@@ -8,7 +8,6 @@ const DEFAULT_EXPIRY_MINUTES = 20;
 const MIN_EXPIRY_MINUTES = 15;
 const MAX_EXPIRY_MINUTES = 30;
 const SESSION_PROOF_PURPOSE = "digilocker-session";
-const XML_PROOF_PURPOSE = "digilocker-aadhaar-xml";
 
 const createError = (message, statusCode, code) => {
   const error = new Error(message);
@@ -63,13 +62,6 @@ const issueSessionProof = (clientId, expiresIn) =>
     { purpose: SESSION_PROOF_PURPOSE, clientId },
     getSigningSecret(),
     { expiresIn: Math.min(expiresIn, 3600), algorithm: "HS256" }
-  );
-
-const issueXmlProof = (clientId) =>
-  jwt.sign(
-    { purpose: XML_PROOF_PURPOSE, clientId },
-    getSigningSecret(),
-    { expiresIn: "5m", algorithm: "HS256" }
   );
 
 const extractAadhaarAddress = (result) => {
@@ -366,7 +358,6 @@ const checkDigilockerStatus = async ({ clientId, remark, sessionProof }) => {
     status.aadhaarLinked
   ) {
     const xmlResult = await requestAadhaarXml({ id, remark });
-    status.xmlAccessToken = issueXmlProof(id);
     status.address = extractAadhaarAddress(xmlResult);
   }
 
@@ -450,17 +441,7 @@ const requestAadhaarXml = async ({ id, remark }) => {
   return result;
 };
 
-const fetchAadhaarXml = async ({ clientId, sessionProof, remark }) => {
-  const id = String(clientId || "").trim();
-  if (!/^[A-Za-z0-9_-]{6,120}$/.test(id)) {
-    throw createError("Enter a valid DigiLocker client_id", 400, "INVALID_DIGILOCKER_CLIENT_ID");
-  }
-  verifyProof(id, sessionProof, XML_PROOF_PURPOSE, "DIGILOCKER_XML_PROOF_REQUIRED");
-  return requestAadhaarXml({ id, remark });
-};
-
 module.exports = {
   initializeDigilocker,
   checkDigilockerStatus,
-  fetchAadhaarXml,
 };

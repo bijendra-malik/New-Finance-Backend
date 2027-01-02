@@ -39,28 +39,3 @@ exports.status = async (req, res, next) => {
   }
 };
 
-exports.aadhaarXml = async (req, res, next) => {
-  try {
-    const authorization = String(req.get("authorization") || "");
-    const sessionProof = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
-    if (!sessionProof) {
-      const error = new Error("DigiLocker XML access proof is required");
-      error.statusCode = 401;
-      error.code = "DIGILOCKER_XML_PROOF_REQUIRED";
-      throw error;
-    }
-
-    const result = await service.fetchAadhaarXml({
-      clientId: req.query.client_id,
-      sessionProof,
-      remark: req.query.remark,
-    });
-
-    res.set("Cache-Control", "no-store");
-    res.set("Pragma", "no-cache");
-    res.json({ success: true, ...result });
-  } catch (error) {
-    next(error);
-  }
-};
-

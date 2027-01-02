@@ -81,12 +81,11 @@ Authorization: Bearer <sessionProof>
 ```
 
 Only when the provider reports `completed: true`, `failed: false`, and
-`aadhaar_linked: true`, the status response also includes `xmlAccessToken`
-and the Aadhaar address (`address`, auto-filled from the Aadhaar XML). This
-token is bound to the same `clientId` and expires in five minutes. Missing or
-mismatched session proofs are rejected. When the flow is complete, each
-status call makes one provider XML call, so stop polling after `completed`.
-If the XML call fails, status returns a `502` error and no partial response.
+`aadhaar_linked: true`, the status response also includes the Aadhaar address
+(`address`, auto-filled from the Aadhaar XML). Missing or mismatched session
+proofs are rejected. When the flow is complete, each status call makes one
+provider XML call, so stop polling after `completed`. If the XML call fails,
+status returns a `502` error and no partial response.
 
 ```json
 {
@@ -97,7 +96,6 @@ If the XML call fails, status returns a `502` error and no partial response.
   "failed": false,
   "aadhaarLinked": true,
   "errorCount": 0,
-  "xmlAccessToken": "<five-minute-proof>",
   "address": {
     "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
     "city": "Pune",
@@ -107,34 +105,6 @@ If the XML call fails, status returns a `502` error and no partial response.
   }
 }
 ```
-
-## Retrieve Aadhaar XML data
-
-`GET /api/kyc/digilocker/aadhar-xml?client_id=digilocker_...&remark=optional`
-
-Call this only after the status response says completed and Aadhaar-linked.
-Send the status response's `xmlAccessToken`:
-
-```http
-Authorization: Bearer <xmlAccessToken>
-```
-
-The backend verifies the proof is unexpired and bound to the requested
-`client_id`, then calls the provider's
-`GET {TOTAL_EKYC_BASE_URL}/api/kyc/digilocker/aadhar-xml`. This route is
-limited to three requests per IP per ten minutes and uses `Cache-Control:
-no-store` / `Pragma: no-cache`.
-
-On success the response includes the provider's complete JSON, including
-`digilocker_metadata`, `aadhaar_xml_data`, profile image, masked Aadhaar,
-address, signed `xml_url`, and provider identifiers. This is highly sensitive
-PII: deliver it only to the same applicant session, do not log it, put it in
-analytics, or persist it in browser storage. Clear the access proof and
-response from the client after use. The signed XML URL is temporary and
-should not be shared.
-
-The XML endpoint does not repeat the billable status call; its five-minute
-proof is issued only from a completed, Aadhaar-linked provider status result.
 
 ## Capture an Aadhaar number in auth
 
