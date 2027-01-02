@@ -64,12 +64,6 @@ const notFound = (message) => {
   return error;
 };
 
-const serverError = (message) => {
-  const error = new Error(message);
-  error.statusCode = 500;
-  return error;
-};
-
 const cleanText = (value) => String(value ?? "").trim();
 
 /** Body ko unwrap karta hai — kuch clients `{ data: { ... } }` bhejte hain. */

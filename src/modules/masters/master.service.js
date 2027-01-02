@@ -788,11 +788,7 @@ module.exports = {
   updateMasterLabel,
   replaceMasterValues,
   deleteMaster,
-  getKind,
   appendUniqueValue,
-  BANK_MASTER_TYPE,
-  BANK_MASTER_LABEL,
-  isBankType,
   getBankNames,
   getBankMaster,
   addBanks,
@@ -809,5 +805,4 @@ module.exports = {
   deleteCity,
   getPincodesForCity,
   listPincodeLocations,
-  PINCODES_MASTER_TYPE,
 };

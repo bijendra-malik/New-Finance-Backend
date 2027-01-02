@@ -279,8 +279,6 @@ const collectPendingDecisions = async () => {
 };
 
 module.exports = {
-  assertCanWriteUpdate,
-  normalizeTag,
   addEntityUpdate,
   pushStatusUpdate,
   collectPendingDecisions,

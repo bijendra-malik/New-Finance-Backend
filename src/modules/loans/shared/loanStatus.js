@@ -60,10 +60,8 @@ const STATUS_STEP_LABELS = [
 module.exports = {
   TERMINAL_STATUSES,
   SETTABLE_STATUSES,
-  ALLOWED_TRANSITIONS,
   canTransition,
 
-  STATUS_STAGES,
   STATUS_STEP_LABELS,
   describeLoanStatus,
 

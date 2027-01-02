@@ -61,7 +61,7 @@ application archive.
 */
 exports.remove = async (req, res, next) => {
   try {
-    const { customer, removedApplications } = await customerService.deleteCustomer(req.params.id);
+    const { removedApplications } = await customerService.deleteCustomer(req.params.id);
 
     res.json({
       success: true,

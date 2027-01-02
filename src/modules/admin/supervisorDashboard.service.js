@@ -140,4 +140,4 @@ const buildSupervisorDashboard = async (admin) => {
   };
 };
 
-module.exports = { buildSupervisorDashboard, WINDOW_DAYS };
+module.exports = { buildSupervisorDashboard };

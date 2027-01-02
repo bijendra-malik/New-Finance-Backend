@@ -147,8 +147,4 @@ const selfEmployedIncomeRules = (config) => [
 
 module.exports = {
   selfEmployedIncomeRules,
-  businessChain,
-  professionalChain,
-  businessAddressChain,
-  transactionBankNameChain,
 };

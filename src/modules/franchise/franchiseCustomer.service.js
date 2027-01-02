@@ -505,7 +505,6 @@ module.exports = {
   cancelCustomerLoanDraft,
   listCustomers,
   getCustomer,
-  getCustomerDoc,
   updateCustomer,
   listCustomerLoans,
   getCustomerLoan,

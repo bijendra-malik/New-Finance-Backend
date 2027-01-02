@@ -124,8 +124,6 @@ const createLoanApplicationWithLimit = async (userId, createApplication) => {
 
 module.exports = {
   LOAN_APPLICATION_LIMIT,
-  LOAN_APPLICATION_WINDOW_MS,
   reserveLoanApplicationSlot,
-  releaseLoanApplicationSlot,
   createLoanApplicationWithLimit,
 };

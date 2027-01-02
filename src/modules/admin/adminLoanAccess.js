@@ -180,7 +180,6 @@ module.exports = {
   MODULE_ACCESS_ALL,
   isSuperAdmin,
   isSubAdmin,
-  permissionsOf,
   hasPermission,
   adminScope,
   hasLoanAccess,

@@ -160,5 +160,4 @@ module.exports = {
   updatePlanValidator,
   setBestValueValidator,
   setStatusValidator,
-  CODE_PATTERN,
 };

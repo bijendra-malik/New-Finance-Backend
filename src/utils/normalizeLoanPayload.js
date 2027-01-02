@@ -131,4 +131,4 @@ const normalizeApplyPayload = (body) => {
   return payload;
 };
 
-module.exports = { normalizeApplyPayload, SERVER_OWNED_FIELDS, FIELD_ALIASES };
+module.exports = { normalizeApplyPayload };

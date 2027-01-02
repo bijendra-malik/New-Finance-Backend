@@ -166,10 +166,6 @@ const assertLoanEligibility = (account) => {
 
 module.exports = {
   MIN_CREDIT_SCORE,
-  CREDIT_SCORE_MIN,
-  CREDIT_SCORE_MAX,
-  ELIGIBILITY_WINDOW_MS,
-  REAPPLY_AFTER_DAYS,
   withReapplyWindow,
   creditStatus,
   applyCreditScore,

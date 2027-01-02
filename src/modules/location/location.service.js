@@ -1084,7 +1084,6 @@ module.exports = {
   RESOURCES,
   slugFor,
   list,
-  getById,
   summary,
   listPincodesFlat,
   lookupPincode,

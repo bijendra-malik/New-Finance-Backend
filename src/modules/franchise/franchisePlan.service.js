@@ -583,10 +583,6 @@ module.exports = {
   durationLabel,
   planCodeForDuration,
   nextAvailablePlanCode,
-  formatINR,
   normalizeBoolean,
-  round2,
   DEFAULT_PLANS,
-  DEFAULT_GST_PERCENT,
-  DEFAULT_RENEWAL_NOTE,
 };

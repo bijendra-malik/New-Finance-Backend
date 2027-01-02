@@ -230,7 +230,6 @@ const deleteEnquiry = async (id) => {
 module.exports = {
   CONTACT_TOPICS,
   CONTACT_STATUSES,
-  toEnquiryView,
   createEnquiry,
   listEnquiries,
   updateEnquiry,

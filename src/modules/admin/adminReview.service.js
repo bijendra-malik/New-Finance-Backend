@@ -319,9 +319,7 @@ const summary = async (admin, query = {}) => {
 };
 
 module.exports = {
-  STATE_PERMISSION,
   reviewKeyOf,
-  scopeFilterFor,
   listReviews,
   listReceivedReviews,
   saveReview,

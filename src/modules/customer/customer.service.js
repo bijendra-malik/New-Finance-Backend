@@ -398,7 +398,6 @@ module.exports = {
   createCustomerLoanDraft,
   getActiveCustomerLoanDraft,
   getCustomerLoanDraft,
-  requireActiveCustomerLoanDraft,
   cancelCustomerLoanDraft,
   finalizeCustomerLoanDraft,
   recordCreditScoreRejection,

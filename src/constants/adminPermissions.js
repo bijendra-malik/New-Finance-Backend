@@ -137,11 +137,8 @@ const filterPermissionsForScopes = (value, scopes) =>
 
 module.exports = {
   ADMIN_ROLE,
-  PERMISSION_SCOPE,
-  ADMIN_PERMISSIONS,
   ADMIN_PERMISSION_KEYS,
   DEFAULT_SUB_ADMIN_PERMISSIONS,
-  permissionDef,
   appliesToScope,
   appliesToAnyScope,
   normalizePermissions,

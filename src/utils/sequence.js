@@ -89,8 +89,6 @@ const nextEligibilityCheckNo = async () => {
 };
 
 module.exports = {
-  Counter,
-  nextSequence,
   formatId,
   nextLoanApplicationNo,
   nextFranchiseCode,

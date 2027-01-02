@@ -229,7 +229,6 @@ module.exports = {
   DEBTOR_MARGIN,
   RENTAL_HAIRCUT,
   DSCR_MIN,
-  COMMERCIAL_LTV,
   GOLD_LTV,
   commercialLtvFor,
   WC_ASSESSMENT_PCT,

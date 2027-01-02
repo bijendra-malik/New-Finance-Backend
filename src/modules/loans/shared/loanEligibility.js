@@ -154,12 +154,5 @@ const loanEligibilityRejectionReason = (productKey, body, account) =>
   );
 
 module.exports = {
-  companyTypeReason,
-  salaryReceivedAsReason,
-  isBlockedCompanyType,
-  companyTypeRejectionReason,
-  isBlockedSalaryReceivedAs,
-  salaryReceivedAsRejectionReason,
-  creditRejectionReason,
   loanEligibilityRejectionReason,
 };

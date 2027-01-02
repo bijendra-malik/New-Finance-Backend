@@ -456,14 +456,10 @@ const deleteAdmin = async (id, actorId) => {
 };
 
 module.exports = {
-  ROLE,
   MAX_REGULAR_ADMINS,
-  scopesOf,
-  resolvePermissions,
   listAdmins,
   createAdmin,
   updateAdmin,
   resetAdminPassword,
   deleteAdmin,
-  purgeAdminTrail,
 };
