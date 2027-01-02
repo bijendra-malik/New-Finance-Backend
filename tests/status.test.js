@@ -1,6 +1,9 @@
-jest.mock("../src/utils/sendOTP", () => jest.fn().mockResolvedValue(true));
+jest.mock("../src/utils/sendOTP", () => ({
+  sendOTP: jest.fn(async (_mobile, otp) => ({ providerSessionId: "", localOtp: String(otp) })),
+  verifyOTP: jest.fn(async ({ localOtp, submittedOtp }) => String(localOtp) === submittedOtp),
+}));
 
-const sendOTP = require("../src/utils/sendOTP");
+const { sendOTP } = require("../src/utils/sendOTP");
 const User = require("../src/modules/auth/user.model");
 const OTP = require("../src/modules/auth/otp.model");
 const statusController = require("../src/modules/status/status.controller");
@@ -43,7 +46,6 @@ describe("statusService (public status door)", () => {
     jest.spyOn(OTP, "deleteMany").mockResolvedValue({ deletedCount: 1 });
     jest.spyOn(OTP, "create").mockResolvedValue({});
     sendOTP.mockClear();
-    sendOTP.mockResolvedValue(true);
   });
 
   it("rejects a malformed customer ID and PAN before touching the database", async () => {
@@ -234,7 +236,7 @@ describe("statusController", () => {
     jest.spyOn(OTP, "deleteMany").mockResolvedValue({ deletedCount: 1 });
     jest.spyOn(OTP, "create").mockResolvedValue({});
     sendOTP.mockClear();
-    sendOTP.mockResolvedValue(true);
+    sendOTP.mockResolvedValue({ providerSessionId: "", localOtp: "123456" });
   });
 
   it("never returns a token or the full mobile number", async () => {

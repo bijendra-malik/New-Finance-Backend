@@ -33,8 +33,9 @@ adminFranchiseId = (admin list se — Mongo _id)
 
 ### OTP kahan milega? (important)
 
-`src/utils/sendOTP.js` abhi asli SMS nahi bhejta — **OTP server ke console/log me print
-hota hai**:
+SMS OTP ke liye production-like setup me 2Factor configure karein. Setup steps aur
+required environment variables [SMS-OTP-SETUP.md](./SMS-OTP-SETUP.md) me hain.
+Development/test me provider configure na ho to OTP server console me print hota hai:
 
 ```
 ====================================

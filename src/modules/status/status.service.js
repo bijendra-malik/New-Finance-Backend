@@ -1,6 +1,6 @@
 const User = require("../auth/user.model");
 const OTP = require("../auth/otp.model");
-const sendOTP = require("../../utils/sendOTP");
+const { sendOTP, verifyOTP } = require("../../utils/sendOTP");
 const { freshOtp, maskMobile } = require("../../utils/otp");
 const { MODELS, STATUS_STEP_LABELS } = require("../loans/shared/loanStatus");
 const { buildStatusView } = require("../customer/customer.service");
@@ -38,12 +38,6 @@ const badRequest = (message) => {
 const notFound = (message) => {
   const error = new Error(message);
   error.statusCode = 404;
-  return error;
-};
-
-const serverError = (message) => {
-  const error = new Error(message);
-  error.statusCode = 500;
   return error;
 };
 
@@ -100,20 +94,19 @@ const requestStatusOtp = async ({ customerId, panNumber, mobile }) => {
   }
 
   const otp = freshOtp();
+  const otpDelivery = await sendOTP(customer.mobile, otp);
 
   // Ek mobile ka ek hi live status OTP (entry ka OTP alag purpose me chalta hai).
   await OTP.deleteMany({ mobile: customer.mobile, purpose: STATUS_OTP_PURPOSE });
   await OTP.create({
     mobile: customer.mobile,
-    otp,
+    otp: otpDelivery.localOtp,
+    providerSessionId: otpDelivery.providerSessionId,
     role: customer.role,
     purpose: STATUS_OTP_PURPOSE,
     pendingDetails: null,
     verifiedAt: null,
   });
-
-  const sent = await sendOTP(customer.mobile, otp);
-  if (!sent) throw serverError("Unable to send OTP. Please try again later.");
 
   return {
     message: `OTP sent to ${maskMobile(customer.mobile)}`,
@@ -141,7 +134,12 @@ const getApplicationStatus = async ({ mobile, otp }) => {
 
   const otpData = await OTP.findOne({ mobile: customer.mobile, purpose: STATUS_OTP_PURPOSE });
   if (!otpData) throw badRequest("OTP Not Found. Please request a new OTP.");
-  if (String(otpData.otp) !== submittedOtp) throw badRequest("Invalid OTP");
+  const validOtp = await verifyOTP({
+    providerSessionId: otpData.providerSessionId,
+    localOtp: otpData.otp,
+    submittedOtp,
+  });
+  if (!validOtp) throw badRequest("Invalid OTP");
 
   otpData.verifiedAt = new Date();
   await otpData.save();

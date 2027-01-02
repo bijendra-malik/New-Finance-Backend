@@ -47,7 +47,10 @@ jest.mock("../src/modules/kyc/panVerification.service", () => ({
     }
   }),
 }));
-jest.mock("../src/utils/sendOTP", () => jest.fn());
+jest.mock("../src/utils/sendOTP", () => ({
+  sendOTP: jest.fn(async (_mobile, otp) => ({ providerSessionId: "", localOtp: String(otp) })),
+  verifyOTP: jest.fn(async ({ localOtp, submittedOtp }) => String(localOtp) === submittedOtp),
+}));
 jest.mock("../src/utils/generateToken", () => jest.fn(() => "test-token"));
 jest.mock("../src/modules/franchise/franchisePlan.service", () => ({}));
 jest.mock("../src/utils/sequence", () => ({ nextCustomerId: jest.fn().mockResolvedValue("CUST000001") }));
@@ -55,7 +58,7 @@ jest.mock("../src/utils/sequence", () => ({ nextCustomerId: jest.fn().mockResolv
 const User = require("../src/modules/auth/user.model");
 const Franchise = require("../src/modules/franchise/franchise.model");
 const OTP = require("../src/modules/auth/otp.model");
-const sendOTP = require("../src/utils/sendOTP");
+const { sendOTP, verifyOTP } = require("../src/utils/sendOTP");
 const generateToken = require("../src/utils/generateToken");
 const { USER_ROLE } = require("../src/constants/roles");
 const authController = require("../src/modules/auth/auth.controller");
@@ -69,10 +72,16 @@ const { startEntry, verifyEntry, startLogin, verifyLogin } = require("../src/mod
 describe("customer auth entry for existing applications", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    sendOTP.mockReset().mockImplementation(async (_mobile, otp) => ({
+      providerSessionId: "",
+      localOtp: String(otp),
+    }));
+    verifyOTP.mockReset().mockImplementation(async ({ localOtp, submittedOtp }) =>
+      String(localOtp) === submittedOtp
+    );
     User.findOne.mockResolvedValue(null);
     OTP.deleteMany.mockResolvedValue({ deletedCount: 1 });
     OTP.create.mockResolvedValue({});
-    sendOTP.mockResolvedValue(true);
   });
 
   const entryBody = {
@@ -122,6 +131,41 @@ describe("customer auth entry for existing applications", () => {
     expect(result.product).toBe("projectLoan");
     expect(hasRecentApplication).not.toHaveBeenCalled();
     expect(sendOTP).toHaveBeenCalledWith("9876543210", expect.any(String));
+  });
+
+  it("persists and verifies the provider session for an entry OTP", async () => {
+    sendOTP.mockResolvedValue({ providerSessionId: "provider-session", localOtp: "" });
+    verifyOTP.mockResolvedValue(true);
+
+    await startEntry({
+      role: USER_ROLE.CUSTOMER,
+      product: "projectLoan",
+      body: entryBody,
+    });
+
+    const pendingEntry = OTP.create.mock.calls[0][0];
+    expect(pendingEntry).toMatchObject({
+      otp: "",
+      providerSessionId: "provider-session",
+    });
+    OTP.findOne.mockResolvedValue({
+      ...pendingEntry,
+      createdAt: new Date(),
+      verifiedAt: null,
+      save: jest.fn().mockResolvedValue(undefined),
+    });
+
+    await verifyEntry({
+      mobile: entryBody.mobile,
+      otp: "654321",
+      expectedRole: USER_ROLE.CUSTOMER,
+    });
+
+    expect(verifyOTP).toHaveBeenCalledWith({
+      providerSessionId: "provider-session",
+      localOtp: "",
+      submittedOtp: "654321",
+    });
   });
 
   it("preserves customer city and pincode through entry and OTP verification", async () => {
@@ -581,8 +625,14 @@ describe("verifyEntry", () => {
 describe("customer login (phone OTP)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    sendOTP.mockReset().mockImplementation(async (_mobile, otp) => ({
+      providerSessionId: "",
+      localOtp: String(otp),
+    }));
+    verifyOTP.mockReset().mockImplementation(async ({ localOtp, submittedOtp }) =>
+      String(localOtp) === submittedOtp
+    );
     hasRecentApplication.mockResolvedValue(null);
-    sendOTP.mockResolvedValue(true);
     OTP.create.mockResolvedValue({});
     OTP.deleteMany.mockResolvedValue({ deletedCount: 1 });
   });

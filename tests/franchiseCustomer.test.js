@@ -36,7 +36,10 @@ jest.mock("../src/utils/sequence", () => ({
   nextLoanApplicationNo: jest.fn().mockResolvedValue("LOAN000009"),
   nextCustomerId: jest.fn().mockResolvedValue("CUST000001"),
 }));
-jest.mock("../src/utils/sendOTP", () => jest.fn(async () => true));
+jest.mock("../src/utils/sendOTP", () => ({
+  sendOTP: jest.fn(async (_mobile, otp) => ({ providerSessionId: "", localOtp: String(otp) })),
+  verifyOTP: jest.fn(async ({ localOtp, submittedOtp }) => String(localOtp) === submittedOtp),
+}));
 
 const mongoose = require("mongoose");
 
@@ -45,7 +48,7 @@ const Franchise = require("../src/modules/franchise/franchise.model");
 const FranchiseCustomerLoanDraft = require("../src/modules/franchise/franchiseCustomerLoanDraft.model");
 const User = require("../src/modules/auth/user.model");
 const OTP = require("../src/modules/auth/otp.model");
-const sendOTP = require("../src/utils/sendOTP");
+const { sendOTP } = require("../src/utils/sendOTP");
 const customerService = require("../src/modules/franchise/franchiseCustomer.service");
 const franchiseService = require("../src/modules/franchise/franchise.service");
 const { MODELS } = require("../src/modules/loans/shared/loanModels");
@@ -163,8 +166,6 @@ describe("franchise customer OTP resend", () => {
     const customer = franchiseCustomerDoc();
     FranchiseCustomer.findOne.mockResolvedValue(customer);
     OTP.create.mockResolvedValue({});
-    sendOTP.mockResolvedValue(true);
-
     const result = await customerService.resendCustomerOtp(FRANCHISE, {
       franchiseCustomerId: FC_ID,
     });

@@ -476,8 +476,9 @@ Send the OTP and verify the customer before applying for a loan."
 
 ## 11. Testing ke liye chhoti baatein
 
-- **OTP dev me server log me** print hota hai ([sendOTP.js](../src/utils/sendOTP.js)),
-  ya `.env` me `STATIC_OTP=123456` set kar do to fix ho jaata hai.
+- SMS OTP ke liye production me 2Factor configure karein; setup ke liye
+  [SMS-OTP-SETUP.md](./SMS-OTP-SETUP.md) dekhein. Provider configuration ke bina
+  non-production me OTP server log me print hota hai ([sendOTP.js](../src/utils/sendOTP.js)).
 - Verify route par **10 attempts / 10 min per IP** ka limit hai — fast testing me `429` aa sakta hai.
 - **Status door (bina token)**: `POST /api/customer/status/request-otp` (CUST id + PAN + registered
   mobile -> us mobile par OTP) aur `POST /api/customer/status` (mobile + OTP -> application ka status,

@@ -1,7 +1,7 @@
 const User = require("./user.model");
 const Franchise = require("../franchise/franchise.model");
 const OTP = require("./otp.model");
-const sendOTP = require("../../utils/sendOTP");
+const { sendOTP, verifyOTP } = require("../../utils/sendOTP");
 const generateToken = require("../../utils/generateToken");
 const franchisePlanService = require("../franchise/franchisePlan.service");
 const { nextCustomerId } = require("../../utils/sequence");
@@ -465,13 +465,15 @@ const startEntry = async ({
   }
 
   const otp = freshOtp();
+  const otpDelivery = await sendOTP(details.mobile, otp);
 
   // Ek mobile ka ek hi live entry-OTP — naya entry purane wale ko replace karta hai.
   await OTP.deleteMany({ mobile: details.mobile, ...ENTRY_OTP_FILTER });
 
   await OTP.create({
     mobile: details.mobile,
-    otp,
+    otp: otpDelivery.localOtp,
+    providerSessionId: otpDelivery.providerSessionId,
     role,
     product: isFranchise ? "" : product,
     pendingDetails: details,
@@ -479,9 +481,6 @@ const startEntry = async ({
     franchise: franchise?._id || null,
     franchiseCustomer: franchiseCustomer?._id || null,
   });
-
-  const otpSent = await sendOTP(details.mobile, otp);
-  if (!otpSent) throw serverError("Unable to send OTP. Please try again later.");
 
   return {
     mobile: details.mobile,
@@ -509,8 +508,6 @@ const verifyEntry = async ({
   const otpData = await OTP.findOne({ mobile: verifiedMobile, ...ENTRY_OTP_FILTER });
 
   if (!otpData) throw badRequest("OTP Not Found");
-  /* OTP ki koi expiry nahi — sirf value match honi chahiye. */
-  if (String(otpData.otp) !== submittedOtp) throw badRequest("Invalid OTP");
 
   const accountMobile = cleanText(otpData.mobile);
   if (!MOBILE_REGEX.test(accountMobile)) {
@@ -536,6 +533,13 @@ const verifyEntry = async ({
       throw badRequest("This OTP was sent for a different entry. Please start again.");
     }
   }
+
+  const validOtp = await verifyOTP({
+    providerSessionId: otpData.providerSessionId,
+    localOtp: otpData.otp,
+    submittedOtp,
+  });
+  if (!validOtp) throw badRequest("Invalid OTP");
 
   const product = role === USER_ROLE.FRANCHISE ? "" : otpData.product || "";
   const isFranchise = role === USER_ROLE.FRANCHISE;
@@ -627,20 +631,19 @@ const startLogin = async ({ mobile } = {}) => {
   }
 
   const otp = freshOtp();
+  const otpDelivery = await sendOTP(number, otp);
 
   // Login OTP alag purpose me — entry/status OTP ko touch nahi karta.
   await OTP.deleteMany({ mobile: number, purpose: "login" });
   await OTP.create({
     mobile: number,
-    otp,
+    otp: otpDelivery.localOtp,
+    providerSessionId: otpDelivery.providerSessionId,
     role: USER_ROLE.CUSTOMER,
     purpose: "login",
     pendingDetails: null,
     verifiedAt: null,
   });
-
-  const sent = await sendOTP(number, otp);
-  if (!sent) throw serverError("Unable to send OTP. Please try again later.");
 
   return { mobile: number, mobileMasked: maskMobile(number) };
 };
@@ -662,7 +665,6 @@ const verifyLogin = async ({
 
   const otpData = await OTP.findOne({ mobile: number, purpose: "login" });
   if (!otpData) throw badRequest("OTP Not Found. Please request a new OTP.");
-  if (String(otpData.otp) !== submittedOtp) throw badRequest("Invalid OTP");
 
   const account = await User.findOne({ mobile: number });
   if (!account) {
@@ -671,6 +673,13 @@ const verifyLogin = async ({
   if (account.role === USER_ROLE.FRANCHISE) {
     throw badRequest("Franchise accounts must login with their franchise ID and password.");
   }
+
+  const validOtp = await verifyOTP({
+    providerSessionId: otpData.providerSessionId,
+    localOtp: otpData.otp,
+    submittedOtp,
+  });
+  if (!validOtp) throw badRequest("Invalid OTP");
 
   const recentApplication = await hasRecentApplication(
     MODELS[selectedProduct],

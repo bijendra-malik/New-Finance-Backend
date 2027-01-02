@@ -7,12 +7,16 @@ jest.mock("../src/modules/eligibility/eligibilityOtpQuota.model", () => ({
   findOneAndUpdate: jest.fn(),
   updateOne: jest.fn(),
 }));
-jest.mock("../src/utils/sendOTP", () => jest.fn());
+jest.mock("../src/utils/sendOTP", () => ({
+  sendOTP: jest.fn(async (_mobile, otp) => ({ providerSessionId: "", localOtp: String(otp) })),
+  verifyOTP: jest.fn(),
+  assertOtpDeliveryConfigured: jest.fn(),
+}));
 
 const jwt = require("jsonwebtoken");
 const EligibilityOtp = require("../src/modules/eligibility/eligibilityOtp.model");
 const EligibilityOtpQuota = require("../src/modules/eligibility/eligibilityOtpQuota.model");
-const sendOTP = require("../src/utils/sendOTP");
+const { sendOTP, verifyOTP, assertOtpDeliveryConfigured } = require("../src/utils/sendOTP");
 const { requestOtp, verifyOtp } = require("../src/modules/eligibility/eligibilityOtp.service");
 const requireEligibilityVerification = require("../src/modules/eligibility/eligibilityVerification.middleware");
 const eligibilityService = require("../src/modules/eligibility/eligibility.service");
@@ -26,10 +30,15 @@ const identity = {
 describe("eligibility OTP verification", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    sendOTP.mockReset().mockImplementation(async (_mobile, otp) => ({
+      providerSessionId: "",
+      localOtp: String(otp),
+    }));
+    verifyOTP.mockReset();
     process.env.NODE_ENV = "test";
     process.env.JWT_SECRET = "eligibility-otp-test-secret";
     process.env.STATIC_OTP = "123456";
-    sendOTP.mockResolvedValue(true);
+    assertOtpDeliveryConfigured.mockImplementation(() => undefined);
     EligibilityOtpQuota.findOneAndUpdate.mockImplementation((filter, pipeline) => {
       const requestId = pipeline[0].$set.lastRequestId.$cond[1];
       const request = pipeline[0].$set.requests.$let.in.$cond[1].$concatArrays[1].$literal[0];
@@ -185,14 +194,51 @@ describe("eligibility OTP verification", () => {
 
   it("rejects OTP requests outside development and test without SMS delivery", async () => {
     process.env.NODE_ENV = "production";
+    assertOtpDeliveryConfigured.mockImplementation(() => {
+      throw Object.assign(new Error("SMS OTP delivery is not configured."), { statusCode: 503 });
+    });
 
     await expect(requestOtp(identity)).rejects.toMatchObject({
       statusCode: 503,
-      message: "Eligibility OTP delivery is not configured",
+      message: "SMS OTP delivery is not configured.",
     });
     expect(EligibilityOtp.findOneAndUpdate).not.toHaveBeenCalled();
     expect(EligibilityOtpQuota.findOneAndUpdate).not.toHaveBeenCalled();
     expect(sendOTP).not.toHaveBeenCalled();
+  });
+
+  it("uses the provider session instead of storing an OTP hash", async () => {
+    sendOTP.mockResolvedValue({ providerSessionId: "provider-session", localOtp: "" });
+    verifyOTP.mockResolvedValue(true);
+    EligibilityOtp.findOneAndUpdate.mockResolvedValue({ _id: "challenge-1" });
+
+    await requestOtp(identity);
+    const saved = EligibilityOtp.findOneAndUpdate.mock.calls[0][1].$set;
+    expect(saved).toMatchObject({
+      otpHash: "",
+      providerSessionId: "provider-session",
+    });
+
+    const challenge = {
+      _id: "challenge-1",
+      mobile: identity.mobile,
+      productKey: "personal",
+      email: identity.email,
+      providerSessionId: "provider-session",
+      attempts: 0,
+      expiresAt: new Date(Date.now() + 60_000),
+      consumedAt: null,
+    };
+    EligibilityOtp.findOne.mockResolvedValue(challenge);
+    EligibilityOtp.findOneAndUpdate
+      .mockResolvedValueOnce({ ...challenge, attempts: 1 })
+      .mockResolvedValueOnce({ ...challenge, consumedAt: new Date() });
+
+    await verifyOtp({ ...identity, otp: "123456" });
+    expect(verifyOTP).toHaveBeenCalledWith({
+      providerSessionId: "provider-session",
+      submittedOtp: "123456",
+    });
   });
 
   it("counts an incorrect OTP attempt", async () => {

@@ -4,7 +4,11 @@ const jwt = require("jsonwebtoken");
 const EligibilityOtp = require("./eligibilityOtp.model");
 const EligibilityOtpQuota = require("./eligibilityOtpQuota.model");
 const { resolveProduct } = require("./eligibility.input");
-const sendOTP = require("../../utils/sendOTP");
+const {
+  sendOTP,
+  verifyOTP,
+  assertOtpDeliveryConfigured,
+} = require("../../utils/sendOTP");
 const {
   httpError,
   makeOtp,
@@ -21,7 +25,6 @@ const MAX_ATTEMPTS = 5;
 const TOKEN_TTL_SECONDS = 15 * 60;
 const TOKEN_ISSUER = "indexia-finance";
 const TOKEN_AUDIENCE = "eligibility-calculator";
-const LOCAL_OTP_ENVIRONMENTS = ["development", "test"];
 
 const normalizeIdentity = ({ mobile, email } = {}) => ({
   mobile: String(mobile || "").replace(/\D/g, ""),
@@ -30,19 +33,8 @@ const normalizeIdentity = ({ mobile, email } = {}) => ({
 
 const secret = () => otpSecret("Eligibility verification is temporarily unavailable");
 
-const isLocalOtpEnvironment = () =>
-  LOCAL_OTP_ENVIRONMENTS.includes(process.env.NODE_ENV);
-
 const hashOtp = (mobile, email, productKey, otp) =>
   sharedHashOtp(secret(), [mobile, email, productKey], otp);
-
-const deliverOtp = async (mobile, otp) => {
-  if (!isLocalOtpEnvironment()) {
-    throw httpError(503, "Eligibility OTP delivery is not configured");
-  }
-  const sent = await sendOTP(mobile, otp);
-  if (!sent) throw httpError(503, "Unable to send OTP. Please try again later.");
-};
 
 const activeRequestsExpression = (cutoff) => ({
   $filter: {
@@ -231,21 +223,23 @@ const requestOtp = async (identityInput = {}) => {
   if (!/^[1-9]\d{9}$/.test(mobile)) throw httpError(400, "Enter a valid 10-digit mobile number");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw httpError(400, "Enter a valid email address");
   if (!product) throw httpError(400, "Select a valid loan product");
-  if (!isLocalOtpEnvironment()) {
-    throw httpError(503, "Eligibility OTP delivery is not configured");
-  }
+  assertOtpDeliveryConfigured();
 
   const now = new Date();
   const requestId = await reserveOtpRequest(mobile, product.key, now);
   const otp = makeOtp();
   try {
+    const delivery = await sendOTP(mobile, otp);
     await EligibilityOtp.findOneAndUpdate(
       { mobile },
       {
         $set: {
           productKey: product.key,
           email,
-          otpHash: hashOtp(mobile, email, product.key, otp),
+          otpHash: delivery.localOtp
+            ? hashOtp(mobile, email, product.key, delivery.localOtp)
+            : "",
+          providerSessionId: delivery.providerSessionId,
           attempts: 0,
           requestedAt: now,
           expiresAt: new Date(now.getTime() + OTP_TTL_MS),
@@ -267,8 +261,6 @@ const requestOtp = async (identityInput = {}) => {
     }
     throw error;
   }
-
-  await deliverOtp(mobile, otp);
 
   return {
     mobile,
@@ -314,9 +306,13 @@ const verifyOtp = async ({
   );
   if (!attempt) throw httpError(400, "Invalid or expired OTP");
 
-  const valid =
-    attempt.email === email &&
-    matchesHash(attempt.otpHash, hashOtp(mobile, email, product.key, otp));
+  const valid = attempt.email === email &&
+    (attempt.providerSessionId
+      ? await verifyOTP({
+          providerSessionId: attempt.providerSessionId,
+          submittedOtp: otp,
+        })
+      : matchesHash(attempt.otpHash, hashOtp(mobile, email, product.key, otp)));
   if (!valid) throw httpError(400, "Invalid or expired OTP");
 
   const consumed = await EligibilityOtp.findOneAndUpdate(
