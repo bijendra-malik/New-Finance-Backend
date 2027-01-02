@@ -1,7 +1,7 @@
 const Franchise = require("./franchise.model");
 const OTP = require("../auth/otp.model");
 const { sendOTP, verifyOTP } = require("../../utils/sendOTP");
-const { freshOtp, maskMobile } = require("../../utils/otp");
+const { freshOtp, maskMobile, otpExpiresAt, isOtpExpired } = require("../../utils/otp");
 
 const STATUS_OTP_PURPOSE = "franchise-status";
 const IDENTITY_MISMATCH_MESSAGE =
@@ -47,6 +47,7 @@ const requestStatusOtp = async ({ mobile, panNumber }) => {
     purpose: STATUS_OTP_PURPOSE,
     pendingDetails: null,
     verifiedAt: null,
+    expiresAt: otpExpiresAt(),
   });
 
   return {
@@ -98,6 +99,10 @@ const getStatus = async ({ mobile, otp }) => {
 
   const otpData = await OTP.findOne({ mobile: number, purpose: STATUS_OTP_PURPOSE });
   if (!otpData) throw badRequest("OTP Not Found. Please request a new OTP.");
+  if (isOtpExpired(otpData)) {
+    await OTP.deleteMany({ mobile: number, purpose: STATUS_OTP_PURPOSE });
+    throw badRequest("OTP expired. Please request a new OTP.");
+  }
   const validOtp = await verifyOTP({
     providerSessionId: otpData.providerSessionId,
     localOtp: otpData.otp,
@@ -105,8 +110,8 @@ const getStatus = async ({ mobile, otp }) => {
   });
   if (!validOtp) throw badRequest("Invalid OTP");
 
-  otpData.verifiedAt = new Date();
-  await otpData.save();
+  // Status OTP single-use: verify hone ke baad hata do.
+  await OTP.deleteMany({ mobile: number, purpose: STATUS_OTP_PURPOSE });
 
   return buildStatus(franchise);
 };

@@ -1,7 +1,7 @@
 const User = require("../auth/user.model");
 const OTP = require("../auth/otp.model");
 const { sendOTP, verifyOTP } = require("../../utils/sendOTP");
-const { freshOtp, maskMobile } = require("../../utils/otp");
+const { freshOtp, maskMobile, otpExpiresAt, isOtpExpired } = require("../../utils/otp");
 const { MODELS, STATUS_STEP_LABELS } = require("../loans/shared/loanStatus");
 const { buildStatusView } = require("../customer/customer.service");
 const { MOBILE_PATTERN } = require("../loans/shared/helpers");
@@ -106,6 +106,7 @@ const requestStatusOtp = async ({ customerId, panNumber, mobile }) => {
     purpose: STATUS_OTP_PURPOSE,
     pendingDetails: null,
     verifiedAt: null,
+    expiresAt: otpExpiresAt(),
   });
 
   return {
@@ -134,6 +135,10 @@ const getApplicationStatus = async ({ mobile, otp }) => {
 
   const otpData = await OTP.findOne({ mobile: customer.mobile, purpose: STATUS_OTP_PURPOSE });
   if (!otpData) throw badRequest("OTP Not Found. Please request a new OTP.");
+  if (isOtpExpired(otpData)) {
+    await OTP.deleteMany({ mobile: customer.mobile, purpose: STATUS_OTP_PURPOSE });
+    throw badRequest("OTP expired. Please request a new OTP.");
+  }
   const validOtp = await verifyOTP({
     providerSessionId: otpData.providerSessionId,
     localOtp: otpData.otp,
@@ -141,8 +146,8 @@ const getApplicationStatus = async ({ mobile, otp }) => {
   });
   if (!validOtp) throw badRequest("Invalid OTP");
 
-  otpData.verifiedAt = new Date();
-  await otpData.save();
+  // Status OTP single-use: verify hone ke baad hata do.
+  await OTP.deleteMany({ mobile: customer.mobile, purpose: STATUS_OTP_PURPOSE });
 
   const applications = [];
   for (const [productKey, Model] of Object.entries(MODELS)) {

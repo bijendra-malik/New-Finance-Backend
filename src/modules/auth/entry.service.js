@@ -5,7 +5,7 @@ const { sendOTP, verifyOTP } = require("../../utils/sendOTP");
 const generateToken = require("../../utils/generateToken");
 const franchisePlanService = require("../franchise/franchisePlan.service");
 const { nextCustomerId } = require("../../utils/sequence");
-const { freshOtp, maskMobile } = require("../../utils/otp");
+const { freshOtp, maskMobile, otpExpiresAt, isOtpExpired } = require("../../utils/otp");
 const { LOAN_PRODUCTS } = require("../loans/shared/loanProducts");
 const { MODELS } = require("../loans/shared/loanModels");
 const { MOBILE_PATTERN } = require("../loans/shared/helpers");
@@ -93,15 +93,9 @@ documents null branch se entry ke hi maane jaate hain.
 const ENTRY_OTP_FILTER = { purpose: { $in: ["entry", null] } };
 
 /*
-OTP ki koi expiry nahi hai (jaan-boojh kar).
-
-Entry ka OTP doc mobile ke saath pada rehta hai jab tak koi naya entry usi mobile
-ka OTP replace na kar de, aur wahi OTP jitni baar chaho verify kiya ja sakta hai —
-lamba testing isi wajah se rukta nahi. Isliye verify me sirf OTP value match hoti
-hai, koi "purana ho gaya" check nahi.
-
-(Bahut purane OTP documents par jo TTL index lagā tha wo boot par hata diya jaata
-hai — config/database.js — warna driver hi doc delete kar deta.)
+OTP 10 minute me expire hota hai (utils/otp.js). Verify hone par doc delete ho
+jaata hai, isliye ek OTP sirf ek baar chalta hai. Purane bina expiresAt wale docs
+production me expired maane jaate hain.
 */
 
 /*
@@ -480,6 +474,7 @@ const startEntry = async ({
     pendingFranchise,
     franchise: franchise?._id || null,
     franchiseCustomer: franchiseCustomer?._id || null,
+    expiresAt: otpExpiresAt(),
   });
 
   return {
@@ -508,6 +503,11 @@ const verifyEntry = async ({
   const otpData = await OTP.findOne({ mobile: verifiedMobile, ...ENTRY_OTP_FILTER });
 
   if (!otpData) throw badRequest("OTP Not Found");
+
+  if (isOtpExpired(otpData)) {
+    await OTP.deleteMany({ mobile: verifiedMobile, ...ENTRY_OTP_FILTER });
+    throw badRequest("OTP expired. Please request a new OTP.");
+  }
 
   const accountMobile = cleanText(otpData.mobile);
   if (!MOBILE_REGEX.test(accountMobile)) {
@@ -592,8 +592,8 @@ const verifyEntry = async ({
 
   await saveAccount(account);
 
-  otpData.verifiedAt = new Date();
-  await otpData.save();
+  /* Entry OTP single-use: verify hone ke baad hata do. */
+  await OTP.deleteMany({ mobile: verifiedMobile, ...ENTRY_OTP_FILTER });
 
   const payload = buildResponse({ role, account, product });
 
@@ -643,6 +643,7 @@ const startLogin = async ({ mobile } = {}) => {
     purpose: "login",
     pendingDetails: null,
     verifiedAt: null,
+    expiresAt: otpExpiresAt(),
   });
 
   return { mobile: number, mobileMasked: maskMobile(number) };
@@ -665,6 +666,11 @@ const verifyLogin = async ({
 
   const otpData = await OTP.findOne({ mobile: number, purpose: "login" });
   if (!otpData) throw badRequest("OTP Not Found. Please request a new OTP.");
+
+  if (isOtpExpired(otpData)) {
+    await OTP.deleteMany({ mobile: number, purpose: "login" });
+    throw badRequest("OTP expired. Please request a new OTP.");
+  }
 
   const account = await User.findOne({ mobile: number });
   if (!account) {
@@ -692,9 +698,6 @@ const verifyLogin = async ({
 
   account.lastLogin = new Date();
   await account.save();
-
-  otpData.verifiedAt = new Date();
-  await otpData.save();
 
   // Login OTP single-use: verify hone ke baad hata do.
   await OTP.deleteMany({ mobile: number, purpose: "login" });

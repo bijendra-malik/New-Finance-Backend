@@ -10,6 +10,7 @@
     "seed:admin": "node scripts/seedAdmin.js",
     "seed:franchise-plans": "node scripts/seedFranchisePlans.js",
     "sync:rejected-ttl": "node scripts/syncRejectedTtl.js",
+    "cleanup:legacy-otps": "node scripts/cleanupLegacyOtps.js",
     "import:location": "node scripts/importLocation.js",
     "test": "jest"
   },

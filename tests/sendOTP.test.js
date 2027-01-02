@@ -96,6 +96,17 @@ describe("2Factor SMS OTP delivery", () => {
     });
   });
 
+  it("never accepts a local OTP without a provider session in production", async () => {
+    process.env.NODE_ENV = "production";
+    configureProvider();
+    const fetchSpy = jest.spyOn(global, "fetch");
+
+    await expect(
+      verifyOTP({ providerSessionId: "", localOtp: "123456", submittedOtp: "123456" }),
+    ).resolves.toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("keeps local OTP delivery available outside production when unconfigured", async () => {
     const log = jest.spyOn(console, "log").mockImplementation(() => {});
 

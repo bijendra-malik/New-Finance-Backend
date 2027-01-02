@@ -193,7 +193,11 @@ describe("statusService (public status door)", () => {
     });
     expect(older.timeline.map((step) => step.step)).toEqual(["Application Submitted", "Under Review"]);
 
-    expect(otpData.save).toHaveBeenCalled();
+    expect(otpData.save).not.toHaveBeenCalled();
+    expect(OTP.deleteMany).toHaveBeenCalledWith({
+      mobile: "9876543210",
+      purpose: STATUS_OTP_PURPOSE,
+    });
   });
 
   it("answers with an empty list for a customer who has not applied yet", async () => {

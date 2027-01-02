@@ -22,11 +22,32 @@ const httpError = (statusCode, message) => {
 };
 
 /*
-Simple flows ka OTP — `.env` me `STATIC_OTP` ho to wahi (testing ke liye).
-Hashed flows ke liye `makeOtp()` use karo.
+Simple flows ka OTP — `.env` me `STATIC_OTP` ho to wahi, par sirf production ke
+bahar (testing ke liye). Production me `STATIC_OTP` ignore hota hai aur hamesha
+random 6-digit OTP banta hai. Hashed flows ke liye `makeOtp()` use karo.
 */
-const freshOtp = () =>
-  process.env.STATIC_OTP || Math.floor(100000 + Math.random() * 900000).toString();
+const freshOtp = () => {
+  if (process.env.NODE_ENV !== "production" && process.env.STATIC_OTP) {
+    return process.env.STATIC_OTP;
+  }
+  return crypto.randomInt(100000, 1000000).toString();
+};
+
+/* Simple OTP flows ka validity time. */
+const OTP_TTL_MS = 10 * 60 * 1000;
+
+const otpExpiresAt = (now = Date.now()) => new Date(now + OTP_TTL_MS);
+
+/*
+Purane (bina expiresAt wale) documents production me expired maane jaate hain —
+warna STATIC_OTP ke purane 123456 docs hamesha chalte rehte.
+*/
+const isOtpExpired = (otpData, now = Date.now()) => {
+  if (!otpData) return true;
+  if (!otpData.expiresAt) return process.env.NODE_ENV === "production";
+  const expiry = new Date(otpData.expiresAt).getTime();
+  return Number.isNaN(expiry) || expiry <= now;
+};
 
 /** "9876543210" -> "98******10" (response me dikhane ke liye). */
 const maskMobile = (mobile) => {
@@ -70,6 +91,9 @@ const matchesHash = (storedHash, submittedHash) => {
 
 module.exports = {
   freshOtp,
+  OTP_TTL_MS,
+  otpExpiresAt,
+  isOtpExpired,
   maskMobile,
   httpError,
   makeOtp,

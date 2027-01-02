@@ -424,10 +424,13 @@ describe("verifyEntry", () => {
     expect(result.token).toBe("test-token");
     expect(result.nextStep).toBe("loan-apply");
     expect(result).not.toHaveProperty("credit");
-    expect(OTP.deleteMany).not.toHaveBeenCalled();
+    expect(OTP.deleteMany).toHaveBeenCalledWith({
+      mobile: "9876543210",
+      purpose: { $in: ["entry", null] },
+    });
   });
 
-  it("allows the same OTP to be verified again without repeating account creation", async () => {
+  it("deletes the entry OTP after a successful verification", async () => {
     const otpData = {
       mobile: "9876543210",
       otp: "123456",
@@ -445,27 +448,26 @@ describe("verifyEntry", () => {
     };
     OTP.findOne.mockResolvedValue(otpData);
 
-    const firstResult = await verifyEntry({
-      mobile: "9876543210",
-      otp: "123456",
-      expectedRole: USER_ROLE.CUSTOMER,
-    });
-    const account = User.mock.instances[0];
-    User.findOne.mockResolvedValue(account);
-
-    const secondResult = await verifyEntry({
+    const result = await verifyEntry({
       mobile: "9876543210",
       otp: "123456",
       expectedRole: USER_ROLE.CUSTOMER,
     });
 
-    expect(firstResult.customerId).toBe(secondResult.customerId);
-    expect(secondResult.token).toBe("test-token");
-    expect(secondResult).not.toHaveProperty("credit");
-    expect(User).toHaveBeenCalledTimes(1);
-    expect(account.save).toHaveBeenCalledTimes(1);
-    expect(otpData.save).toHaveBeenCalledTimes(1);
-    expect(OTP.deleteMany).not.toHaveBeenCalled();
+    expect(result.customerId).toBe("CUST000001");
+    expect(OTP.deleteMany).toHaveBeenCalledWith({
+      mobile: "9876543210",
+      purpose: { $in: ["entry", null] },
+    });
+
+    OTP.findOne.mockResolvedValue(null);
+    await expect(
+      verifyEntry({
+        mobile: "9876543210",
+        otp: "123456",
+        expectedRole: USER_ROLE.CUSTOMER,
+      })
+    ).rejects.toThrow("OTP Not Found");
   });
 
   it("verifies the mobile without replacing an existing account email owned elsewhere", async () => {
@@ -539,8 +541,11 @@ describe("verifyEntry", () => {
 
     expect(result.customerId).toBe("CUST000001");
     expect(User.mock.instances[0].save).toHaveBeenCalled();
-    expect(otpData.save).toHaveBeenCalled();
-    expect(OTP.deleteMany).not.toHaveBeenCalled();
+    expect(otpData.save).not.toHaveBeenCalled();
+    expect(OTP.deleteMany).toHaveBeenCalledWith({
+      mobile: "9876543210",
+      purpose: { $in: ["entry", null] },
+    });
   });
 
   it("looks up only entry OTPs, so status/login OTPs are never mistaken for one", async () => {
@@ -555,25 +560,28 @@ describe("verifyEntry", () => {
     });
   });
 
-  /*
-  OTP ki expiry jaan-boojh kar nahi hai — lambi testing me purana OTP bhi chalta
-  rehta hai (jab tak koi naya entry usi mobile ka OTP replace na kare).
-  */
-  it("keeps accepting an OTP however old it is (no expiry)", async () => {
-    const otpData = otpDoc({ createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000) });
+  it("rejects an entry OTP after it expires", async () => {
+    const otpData = otpDoc({ expiresAt: new Date(Date.now() - 60 * 1000) });
     OTP.findOne.mockResolvedValue(otpData);
 
-    const result = await verifyEntry({
-      mobile: "9876543210",
-      otp: "123456",
-      expectedRole: USER_ROLE.CUSTOMER,
+    await expect(
+      verifyEntry({
+        mobile: "9876543210",
+        otp: "123456",
+        expectedRole: USER_ROLE.CUSTOMER,
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "OTP expired. Please request a new OTP.",
     });
-
-    expect(result.customerId).toBe("CUST000001");
-    expect(otpData.save).toHaveBeenCalled();
+    expect(User).not.toHaveBeenCalled();
+    expect(OTP.deleteMany).toHaveBeenCalledWith({
+      mobile: "9876543210",
+      purpose: { $in: ["entry", null] },
+    });
   });
 
-  it("expires nothing even if an old OTP_EXPIRE_MINUTES setting is still in the env", async () => {
+  it("accepts an OTP inside its 10 minute window regardless of the old OTP_EXPIRE_MINUTES setting", async () => {
     const original = process.env.OTP_EXPIRE_MINUTES;
     process.env.OTP_EXPIRE_MINUTES = "1";
 

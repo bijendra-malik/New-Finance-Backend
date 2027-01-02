@@ -89,7 +89,11 @@ const verifyOTP = async ({ providerSessionId, localOtp, submittedOtp } = {}) => 
   const sessionId = String(providerSessionId ?? "").trim();
 
   if (!/^\d{4,8}$/.test(enteredOtp)) return false;
-  if (!sessionId) return Boolean(localOtp) && String(localOtp) === enteredOtp;
+  if (!sessionId) {
+    /* Production me bina provider session wala OTP kabhi valid nahi hota. */
+    if (process.env.NODE_ENV === "production") return false;
+    return Boolean(localOtp) && String(localOtp) === enteredOtp;
+  }
 
   const provider = getProviderConfig();
   if (!provider) throw serviceUnavailable("SMS OTP delivery is not configured.");

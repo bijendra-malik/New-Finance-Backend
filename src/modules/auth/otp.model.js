@@ -141,6 +141,16 @@ const otpSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    /*
+    OTP kab tak valid hai (utils/otp.js: 10 minute). Verify hone ke baad doc
+    delete ho jaata hai. Purane bina expiresAt wale docs production me expired
+    maane jaate hain.
+    */
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );
