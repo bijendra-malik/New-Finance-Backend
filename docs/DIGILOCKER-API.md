@@ -172,7 +172,7 @@ Success response (including when fields differ):
   "aadhaarNumberMatch": true,
   "addressMatch": false,
   "mismatches": ["fullAddress", "city", "pincode"],
-  "aadhaarAddress": {
+  "address": {
     "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
     "city": "Pune",
     "state": "Maharashtra",
@@ -186,7 +186,7 @@ Success response (including when fields differ):
 
 If `aadhaarNumberMatch` is false, no address or proof is returned. If the
 number suffix matches but address fields differ, replace the entered fields
-with `aadhaarAddress` before continuing. The short-lived `addressProof` is
+with `address` before continuing. The short-lived `addressProof` is
 signed by the backend and bound to the `client_id`, the Aadhaar number's last
 four digits, and the normalized Aadhaar address; it contains an address
 digest, not the address or full Aadhaar number. Keep it only in

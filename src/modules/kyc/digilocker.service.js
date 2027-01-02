@@ -564,7 +564,6 @@ const matchAadhaarAddress = async ({
     autoFilled,
     mismatches,
     address: aadhaarAddress,
-    aadhaarAddress,
     addressProof: issueAddressProof(clientId, aadhaarAddress, aadhaarNumber),
     proofExpiresIn: 600,
   };

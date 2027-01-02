@@ -532,7 +532,7 @@ describe("DigiLocker initialization API", () => {
       aadhaarNumberMatch: true,
       addressMatch: false,
       mismatches: ["fullAddress", "city", "pincode"],
-      aadhaarAddress: {
+      address: {
         fullAddress: "12 Example Road, Pune, Maharashtra 411001, India",
         city: "Pune",
         state: "Maharashtra",
@@ -555,7 +555,7 @@ describe("DigiLocker initialization API", () => {
       aadhaarLast4: "1627",
     });
     expect(proofPayload.addressHash).not.toContain("Pune");
-    const canonicalAddress = response.body.aadhaarAddress;
+    const canonicalAddress = response.body.address;
     expect(() =>
       digilockerService.verifyAddressProof({
         clientId: "digilocker_client-123",
@@ -689,7 +689,6 @@ describe("DigiLocker initialization API", () => {
       autoFilled: true,
       mismatches: [],
       address: expectedAddress,
-      aadhaarAddress: expectedAddress,
       addressProof: expect.any(String),
       proofExpiresIn: 600,
     });
@@ -752,7 +751,7 @@ describe("DigiLocker initialization API", () => {
       addressMatch: false,
       mismatches: ["aadhaarNumber"],
     });
-    expect(response.body).not.toHaveProperty("aadhaarAddress");
+    expect(response.body).not.toHaveProperty("address");
     expect(response.body).not.toHaveProperty("addressProof");
     expect(JSON.stringify(response.body)).not.toContain("123456781234");
   });
