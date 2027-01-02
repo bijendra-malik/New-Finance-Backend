@@ -150,6 +150,24 @@ const successfulStatusResponse = () => ({
   }),
 });
 
+const successfulXmlResponse = () => ({
+  ok: true,
+  status: 200,
+  json: jest.fn().mockResolvedValue({
+    status: "success",
+    transaction_id: "TXN-XML-123",
+    data: {
+      client_id: "digilocker_client-123",
+      aadhaar_xml_data: {
+        full_address: "12 Example Road, Pune, Maharashtra 411001, India",
+        masked_aadhaar: "XXXXXXXXXXXX1627",
+        zip: "411001",
+        address: { vtc: "Pune", state: "Maharashtra", country: "India" },
+      },
+    },
+  }),
+});
+
 const makeSessionProof = (clientId) =>
   jwt.sign(
     { purpose: "digilocker-session", clientId },
@@ -307,22 +325,24 @@ describe("DigiLocker initialization API", () => {
 
   it("checks status by client ID and returns only documented status fields", async () => {
     const sessionProof = makeSessionProof("digilocker_client-123");
-    global.fetch.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: jest.fn().mockResolvedValue({
-        status: "success",
-        transaction_id: "TXN-STATUS-123",
-        data: {
-          status: "completed",
-          completed: true,
-          failed: false,
-          error_count: 0,
-          aadhaar_linked: true,
-          error_description: "private provider detail",
-        },
-      }),
-    });
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue({
+          status: "success",
+          transaction_id: "TXN-STATUS-123",
+          data: {
+            status: "completed",
+            completed: true,
+            failed: false,
+            error_count: 0,
+            aadhaar_linked: true,
+            error_description: "private provider detail",
+          },
+        }),
+      })
+      .mockResolvedValueOnce(successfulXmlResponse());
 
     const response = await getStatus({
       client_id: "digilocker_client-123",
@@ -355,21 +375,23 @@ describe("DigiLocker initialization API", () => {
 
   it("issues a short-lived XML proof only after a signed session reports Aadhaar linked", async () => {
     const sessionProof = makeSessionProof("digilocker_client-123");
-    global.fetch.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: jest.fn().mockResolvedValue({
-        status: "success",
-        transaction_id: "TXN-STATUS-123",
-        data: {
-          status: "completed",
-          completed: true,
-          failed: false,
-          error_count: 0,
-          aadhaar_linked: true,
-        },
-      }),
-    });
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue({
+          status: "success",
+          transaction_id: "TXN-STATUS-123",
+          data: {
+            status: "completed",
+            completed: true,
+            failed: false,
+            error_count: 0,
+            aadhaar_linked: true,
+          },
+        }),
+      })
+      .mockResolvedValueOnce(successfulXmlResponse());
 
     const ready = await getStatus({ client_id: "digilocker_client-123" }, sessionProof);
 
@@ -485,6 +507,34 @@ describe("DigiLocker initialization API", () => {
       },
     });
     expect(response.body).not.toHaveProperty("aadhaarAddress");
+  });
+
+  it("fails with 502 when the status XML fetch fails", async () => {
+    const sessionProof = makeSessionProof("digilocker_client-123");
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: jest.fn().mockResolvedValue({
+          status: "success",
+          transaction_id: "TXN-STATUS-123",
+          data: {
+            status: "completed",
+            completed: true,
+            failed: false,
+            error_count: 0,
+            aadhaar_linked: true,
+          },
+        }),
+      })
+      .mockResolvedValueOnce({ ok: false, status: 500, json: jest.fn() });
+
+    const response = await getStatus({ client_id: "digilocker_client-123" }, sessionProof);
+
+    expect(response.status).toBe(502);
+    expect(response.body.code).toBe("DIGILOCKER_XML_REQUEST_FAILED");
+    expect(response.body).not.toHaveProperty("xmlAccessToken");
+    expect(response.body).not.toHaveProperty("address");
   });
 
   it("does not issue an XML proof for an incomplete DigiLocker flow", async () => {

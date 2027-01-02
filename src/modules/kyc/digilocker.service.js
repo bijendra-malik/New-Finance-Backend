@@ -424,38 +424,20 @@ const checkDigilockerStatus = async ({ clientId, remark, sessionProof }) => {
   };
 
   if (
-    sessionProof &&
     status.status === "completed" &&
     status.completed &&
     !status.failed &&
     status.aadhaarLinked
   ) {
-    const xmlAccessToken = issueXmlProof(id);
-    status.xmlAccessToken = xmlAccessToken;
-
-    /* Address auto-fill: XML se mapped address status response me hi de do. */
-    try {
-      const xmlResult = await fetchAadhaarXml({
-        clientId: id,
-        sessionProof: xmlAccessToken,
-        remark,
-      });
-      status.address = extractAadhaarAddress(xmlResult);
-    } catch {
-      /* XML fetch fail ho to status aur xmlAccessToken phir bhi milte hain. */
-    }
+    const xmlResult = await requestAadhaarXml({ id, remark });
+    status.xmlAccessToken = issueXmlProof(id);
+    status.address = extractAadhaarAddress(xmlResult);
   }
 
   return status;
 };
 
-const fetchAadhaarXml = async ({ clientId, sessionProof, remark }) => {
-  const id = String(clientId || "").trim();
-  if (!/^[A-Za-z0-9_-]{6,120}$/.test(id)) {
-    throw createError("Enter a valid DigiLocker client_id", 400, "INVALID_DIGILOCKER_CLIENT_ID");
-  }
-  verifyProof(id, sessionProof, XML_PROOF_PURPOSE, "DIGILOCKER_XML_PROOF_REQUIRED");
-
+const requestAadhaarXml = async ({ id, remark }) => {
   const providerToken = String(process.env.TOTAL_EKYC_TOKEN || "").trim();
   if (!providerToken) {
     throw createError("DigiLocker provider is not configured", 503, "DIGILOCKER_NOT_CONFIGURED");
@@ -528,6 +510,15 @@ const fetchAadhaarXml = async ({ clientId, sessionProof, remark }) => {
   return result;
 };
 
+const fetchAadhaarXml = async ({ clientId, sessionProof, remark }) => {
+  const id = String(clientId || "").trim();
+  if (!/^[A-Za-z0-9_-]{6,120}$/.test(id)) {
+    throw createError("Enter a valid DigiLocker client_id", 400, "INVALID_DIGILOCKER_CLIENT_ID");
+  }
+  verifyProof(id, sessionProof, XML_PROOF_PURPOSE, "DIGILOCKER_XML_PROOF_REQUIRED");
+  return requestAadhaarXml({ id, remark });
+};
+
 const matchAadhaarAddress = async ({
   clientId,
   aadhaarNumber,
@@ -564,7 +555,7 @@ const matchAadhaarAddress = async ({
 
   const aadhaarAddress = extractAadhaarAddress(result);
   /* Client address optional hai — na ho to Aadhaar se hi auto-fill hota hai. */
-  const autoFilled = !address || typeof address !== "object" || Array.isArray(address);
+  const autoFilled = !address;
   const submittedAddress = normalizeAddress(autoFilled ? aadhaarAddress : address);
   const canonicalAddress = normalizeAddress(aadhaarAddress);
   const mismatches = ADDRESS_FIELDS.filter(

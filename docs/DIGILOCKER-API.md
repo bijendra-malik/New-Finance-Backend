@@ -84,8 +84,9 @@ Only when the provider reports `completed: true`, `failed: false`, and
 `aadhaar_linked: true`, the status response also includes `xmlAccessToken`
 and the Aadhaar address (`address`, auto-filled from the Aadhaar XML). This
 token is bound to the same `clientId` and expires in five minutes. Missing or
-mismatched session proofs are rejected. If the XML fetch fails, the response
-still has the status and `xmlAccessToken`, without `address`.
+mismatched session proofs are rejected. When the flow is complete, status
+makes one provider XML call; if that call fails, status returns a `502` error
+and no partial response.
 
 ```json
 {
