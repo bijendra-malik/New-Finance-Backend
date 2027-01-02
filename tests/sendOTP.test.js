@@ -48,7 +48,7 @@ describe("2Factor SMS OTP delivery", () => {
       localOtp: "",
     });
     expect(global.fetch).toHaveBeenCalledWith(
-      `https://2factor.in/API/V1/${API_KEY}/SMS/9876543210/AUTOGEN/${TEMPLATE_NAME}`,
+      `https://2factor.in/API/V1/${API_KEY}/SMS/919876543210/AUTOGEN/${TEMPLATE_NAME}`,
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
   });

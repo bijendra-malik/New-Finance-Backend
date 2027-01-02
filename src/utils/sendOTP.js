@@ -50,6 +50,9 @@ const requestProvider = async (url) => {
   return payload;
 };
 
+/* 2Factor wants the country code: Indian 10-digit mobile -> 91XXXXXXXXXX. */
+const withCountryCode = (phone) => (/^[6-9]\d{9}$/.test(phone) ? `91${phone}` : phone);
+
 const sendOTP = async (mobile, otp) => {
   const provider = getProviderConfig();
   const phone = String(mobile ?? "").trim();
@@ -70,7 +73,7 @@ const sendOTP = async (mobile, otp) => {
     API_BASE_URL,
     encodeURIComponent(provider.apiKey),
     "SMS",
-    encodeURIComponent(phone),
+    encodeURIComponent(withCountryCode(phone)),
     "AUTOGEN",
     encodeURIComponent(provider.templateName),
   ].join("/");
