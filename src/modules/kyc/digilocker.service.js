@@ -1,5 +1,4 @@
 const jwt = require("jsonwebtoken");
-const { createHash } = require("node:crypto");
 
 const DIGILOCKER_PATH = "/api/kyc/digilocker/initialize";
 const DIGILOCKER_STATUS_PATH = "/api/kyc/digilocker/status";
@@ -10,8 +9,6 @@ const MIN_EXPIRY_MINUTES = 15;
 const MAX_EXPIRY_MINUTES = 30;
 const SESSION_PROOF_PURPOSE = "digilocker-session";
 const XML_PROOF_PURPOSE = "digilocker-aadhaar-xml";
-const ADDRESS_PROOF_PURPOSE = "digilocker-aadhaar-address";
-const ADDRESS_FIELDS = ["fullAddress", "city", "state", "pincode", "country"];
 
 const createError = (message, statusCode, code) => {
   const error = new Error(message);
@@ -75,23 +72,6 @@ const issueXmlProof = (clientId) =>
     { expiresIn: "5m", algorithm: "HS256" }
   );
 
-const normalizeAddress = (address) =>
-  Object.fromEntries(
-    ADDRESS_FIELDS.map((field) => [
-      field,
-      String(address[field] || "")
-        .normalize("NFKC")
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, ""),
-    ])
-  );
-
-const aadhaarLastFour = (aadhaarNumber) =>
-  String(aadhaarNumber || "").replace(/\D/g, "").slice(-4);
-
-const addressDigest = (address) =>
-  createHash("sha256").update(JSON.stringify(normalizeAddress(address))).digest("hex");
-
 const extractAadhaarAddress = (result) => {
   const aadhaar = result?.data?.aadhaar_xml_data;
   const providerAddress =
@@ -141,50 +121,6 @@ const extractAadhaarAddress = (result) => {
   }
 
   return { fullAddress, city, state, pincode, country };
-};
-
-const issueAddressProof = (clientId, address, aadhaarNumber) =>
-  jwt.sign(
-    {
-      purpose: ADDRESS_PROOF_PURPOSE,
-      clientId,
-      addressHash: addressDigest(address),
-      aadhaarLast4: aadhaarLastFour(aadhaarNumber),
-    },
-    getSigningSecret(),
-    { expiresIn: "10m", algorithm: "HS256" }
-  );
-
-const verifyAddressProof = ({ clientId, address, aadhaarNumber, proof }) => {
-  let payload;
-  const secret = getSigningSecret();
-  try {
-    payload = jwt.verify(String(proof || ""), secret, {
-      algorithms: ["HS256"],
-    });
-  } catch {
-    throw createError(
-      "Aadhaar address proof is missing, expired, or invalid",
-      401,
-      "DIGILOCKER_ADDRESS_PROOF_REQUIRED"
-    );
-  }
-
-  if (
-    payload?.purpose !== ADDRESS_PROOF_PURPOSE ||
-    payload?.clientId !== clientId ||
-    payload?.addressHash !== addressDigest(address) ||
-    !/^\d{4}$/.test(String(payload?.aadhaarLast4 || "")) ||
-    (aadhaarNumber && payload.aadhaarLast4 !== aadhaarLastFour(aadhaarNumber))
-  ) {
-    throw createError(
-      "Aadhaar address proof does not match this client or address",
-      403,
-      "DIGILOCKER_ADDRESS_PROOF_MISMATCH"
-    );
-  }
-
-  return payload.aadhaarLast4;
 };
 
 const verifyProof = (clientId, proof, purpose, errorCode) => {
@@ -486,8 +422,12 @@ const requestAadhaarXml = async ({ id, remark }) => {
         "DIGILOCKER_PROVIDER_AUTH_FAILED"
       );
     }
+    const detail =
+      result && typeof result === "object"
+        ? String(result.message || result.detail || result.error || "").trim().slice(0, 200)
+        : "";
     throw createError(
-      `DigiLocker Aadhaar XML request failed (status ${response.status})`,
+      `DigiLocker Aadhaar XML request failed (status ${response.status})${detail ? `: ${detail}` : ""}`,
       502,
       "DIGILOCKER_XML_REQUEST_FAILED"
     );
@@ -519,64 +459,8 @@ const fetchAadhaarXml = async ({ clientId, sessionProof, remark }) => {
   return requestAadhaarXml({ id, remark });
 };
 
-const matchAadhaarAddress = async ({
-  clientId,
-  aadhaarNumber,
-  xmlAccessToken,
-  remark,
-  address,
-}) => {
-  const result = await fetchAadhaarXml({
-    clientId,
-    sessionProof: xmlAccessToken,
-    remark,
-  });
-  const maskedAadhaar = String(
-    result?.data?.aadhaar_xml_data?.masked_aadhaar || ""
-  ).replace(/\D/g, "");
-  if (maskedAadhaar.length < 4) {
-    throw createError(
-      "DigiLocker provider did not return a masked Aadhaar reference",
-      502,
-      "DIGILOCKER_AADHAAR_REFERENCE_MISSING"
-    );
-  }
-  const aadhaarNumberMatch =
-    /^\d{12}$/.test(String(aadhaarNumber || "")) &&
-    aadhaarLastFour(aadhaarNumber) === maskedAadhaar.slice(-4);
-
-  if (!aadhaarNumberMatch) {
-    return {
-      aadhaarNumberMatch: false,
-      addressMatch: false,
-      mismatches: ["aadhaarNumber"],
-    };
-  }
-
-  const aadhaarAddress = extractAadhaarAddress(result);
-  /* Client address optional hai — na ho to Aadhaar se hi auto-fill hota hai. */
-  const autoFilled = !address;
-  const submittedAddress = normalizeAddress(autoFilled ? aadhaarAddress : address);
-  const canonicalAddress = normalizeAddress(aadhaarAddress);
-  const mismatches = ADDRESS_FIELDS.filter(
-    (field) => submittedAddress[field] !== canonicalAddress[field]
-  );
-
-  return {
-    aadhaarNumberMatch: true,
-    addressMatch: mismatches.length === 0,
-    autoFilled,
-    mismatches,
-    address: aadhaarAddress,
-    addressProof: issueAddressProof(clientId, aadhaarAddress, aadhaarNumber),
-    proofExpiresIn: 600,
-  };
-};
-
 module.exports = {
   initializeDigilocker,
   checkDigilockerStatus,
   fetchAadhaarXml,
-  matchAadhaarAddress,
-  verifyAddressProof,
 };

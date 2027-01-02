@@ -64,29 +64,3 @@ exports.aadhaarXml = async (req, res, next) => {
   }
 };
 
-exports.addressMatch = async (req, res, next) => {
-  try {
-    const authorization = String(req.get("authorization") || "");
-    const xmlAccessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
-    if (!xmlAccessToken) {
-      const error = new Error("DigiLocker XML access proof is required");
-      error.statusCode = 401;
-      error.code = "DIGILOCKER_XML_PROOF_REQUIRED";
-      throw error;
-    }
-
-    const result = await service.matchAadhaarAddress({
-      clientId: req.body.client_id,
-      aadhaarNumber: req.body.aadhaarNumber,
-      xmlAccessToken,
-      remark: req.body.remark,
-      address: req.body.address,
-    });
-
-    res.set("Cache-Control", "no-store");
-    res.set("Pragma", "no-cache");
-    res.json({ success: true, ...result });
-  } catch (error) {
-    next(error);
-  }
-};

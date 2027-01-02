@@ -250,17 +250,6 @@ const digilockerXmlLimiter = rateLimit({
   },
 });
 
-const digilockerAddressMatchLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  max: 3,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: "Too many Aadhaar address checks. Please try again later.",
-  },
-});
-
 module.exports = {
   otpRequestLimiter,
   otpVerifyLimiter,
@@ -280,5 +269,4 @@ module.exports = {
   digilockerInitializeLimiter,
   digilockerStatusLimiter,
   digilockerXmlLimiter,
-  digilockerAddressMatchLimiter,
 };

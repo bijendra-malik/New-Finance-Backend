@@ -136,74 +136,6 @@ should not be shared.
 The XML endpoint does not repeat the billable status call; its five-minute
 proof is issued only from a completed, Aadhaar-linked provider status result.
 
-## Compare the applicant address with Aadhaar
-
-`POST /api/kyc/digilocker/address-match`
-
-Send the same `xmlAccessToken` returned by a successful status check. The
-backend fetches the provider XML directly, checks the entered Aadhaar number's
-last four digits against DigiLocker’s masked Aadhaar, compares the entered
-address, and returns only the mapped address fields—not the XML, photo, full
-Aadhaar number, or signed XML URL. The full Aadhaar number is not stored.
-
-```http
-Authorization: Bearer <xmlAccessToken>
-Content-Type: application/json
-```
-
-```json
-{
-  "client_id": "digilocker_...",
-  "aadhaarNumber": "123456781627"
-}
-```
-
-`aadhaarNumber` must be a 12-digit number. Since DigiLocker returns a masked
-number, this endpoint can only compare the last four digits; the completed
-DigiLocker flow is what verifies the linked Aadhaar. It does not perform
-independent full-number Aadhaar OTP verification.
-
-`address` is optional. Do not send it to auto-fill the address from Aadhaar:
-the response returns the mapped Aadhaar address, `addressMatch: true`, and
-`autoFilled: true`. If `address` is sent, `fullAddress`, `city`, `state`,
-`pincode`, and `country` are all required and the backend compares them with
-the Aadhaar address. `pincode` must be a six-digit Indian PIN code. Comparison
-ignores letter case, Unicode compatibility differences, whitespace, and
-punctuation; it does not perform fuzzy or semantic matching. The provider's
-`vtc` is used as city when available, falling back to district. Missing
-required Aadhaar address data fails closed rather than returning an unverified
-proof.
-
-Success response (including when fields differ):
-
-```json
-{
-  "success": true,
-  "aadhaarNumberMatch": true,
-  "addressMatch": false,
-  "mismatches": ["fullAddress", "city", "pincode"],
-  "address": {
-    "fullAddress": "12 Example Road, Pune, Maharashtra 411001, India",
-    "city": "Pune",
-    "state": "Maharashtra",
-    "pincode": "411001",
-    "country": "India"
-  },
-  "addressProof": "<ten-minute-backend-proof>",
-  "proofExpiresIn": 600
-}
-```
-
-If `aadhaarNumberMatch` is false, no address or proof is returned. If the
-number suffix matches but address fields differ, replace the entered fields
-with `address` before continuing. The short-lived `addressProof` is
-signed by the backend and bound to the `client_id`, the Aadhaar number's last
-four digits, and the normalized Aadhaar address; it contains an address
-digest, not the address or full Aadhaar number. Keep it only in
-memory/session storage and do not log or persist sensitive values
-unnecessarily. The endpoint is limited to three checks per IP per ten minutes
-and responses use `Cache-Control: no-store` / `Pragma: no-cache`.
-
 ## Capture an Aadhaar number in auth
 
 The customer auth entry request can include an `aadhaarNumber` field containing
@@ -231,8 +163,6 @@ Aadhaar. The backend stores and returns only `aadhaarNumberMasked`, for example
 After signup mobile OTP verification, the auth response includes
 `user.aadhaarNumberMasked` and `user.aadhaarVerified`. A number supplied only
 to auth is captured but **not verified**; `aadhaarVerified` is `false`.
-The separate DigiLocker address-match flow compares the entered number's last
-four digits with the provider's masked Aadhaar and checks address fields; it
-does not verify the full Aadhaar number. Its `addressProof` is not required by
-auth and should not be sent in the auth request. Do not log the request body
+The DigiLocker flow does not verify the full Aadhaar number; it only checks
+the linked Aadhaar through the provider status. Do not log the request body
 or retain the full Aadhaar number in frontend storage.
