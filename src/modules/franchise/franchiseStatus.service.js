@@ -46,7 +46,6 @@ const requestStatusOtp = async ({ mobile, panNumber }) => {
     role: franchise.role,
     purpose: STATUS_OTP_PURPOSE,
     pendingDetails: null,
-    verifiedAt: null,
     expiresAt: otpExpiresAt(),
   });
 

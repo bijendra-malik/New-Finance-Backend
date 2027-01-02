@@ -152,6 +152,7 @@ describe("customer auth entry for existing applications", () => {
       ...pendingEntry,
       createdAt: new Date(),
       verifiedAt: null,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
     });
 
@@ -200,6 +201,7 @@ describe("customer auth entry for existing applications", () => {
       ...pendingEntry,
       createdAt: new Date(),
       verifiedAt: null,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
     };
     OTP.findOne.mockResolvedValue(pendingOtp);
@@ -246,6 +248,7 @@ describe("customer auth entry for existing applications", () => {
       ...pendingEntry,
       createdAt: new Date(),
       verifiedAt: null,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
     });
 
@@ -324,6 +327,7 @@ describe("customer auth entry for existing applications", () => {
       otp: "123456",
       role: USER_ROLE.FRANCHISE,
       createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       pendingDetails: {
         name: "Amit Verma",
         email: "amit@example.com",
@@ -397,6 +401,7 @@ describe("verifyEntry", () => {
       role: USER_ROLE.CUSTOMER,
       product: "personal",
       createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
       pendingDetails: {
         name: "Rahul Sharma",
@@ -438,6 +443,7 @@ describe("verifyEntry", () => {
       product: "personal",
       createdAt: new Date(),
       verifiedAt: null,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
       pendingDetails: {
         name: "Rahul Sharma",
@@ -490,6 +496,7 @@ describe("verifyEntry", () => {
       product: "personal",
       createdAt: new Date(),
       verifiedAt: null,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
       pendingDetails: {
         name: "Rahul Sharma",
@@ -519,6 +526,7 @@ describe("verifyEntry", () => {
     role: USER_ROLE.CUSTOMER,
     createdAt: new Date(),
     verifiedAt: null,
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     save: jest.fn().mockResolvedValue(undefined),
     pendingDetails: {
       name: "Rahul Sharma",
@@ -610,6 +618,7 @@ describe("verifyEntry", () => {
       product: "home",
       createdAt: new Date(),
       verifiedAt: null,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
       pendingDetails: {
         name: "Rahul Sharma",
@@ -678,6 +687,7 @@ describe("customer login (phone OTP)", () => {
       mobile: "9876543210",
       otp: "123456",
       verifiedAt: null,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
     });
     User.findOne.mockResolvedValue({
@@ -715,6 +725,7 @@ describe("customer login (phone OTP)", () => {
     OTP.findOne.mockResolvedValue({
       mobile: "9876543210",
       otp: "123456",
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       save: jest.fn().mockResolvedValue(undefined),
     });
     User.findOne.mockResolvedValue(account);
@@ -734,7 +745,12 @@ describe("customer login (phone OTP)", () => {
   });
 
   it("rejects a wrong OTP", async () => {
-    OTP.findOne.mockResolvedValue({ mobile: "9876543210", otp: "123456", save: jest.fn() });
+    OTP.findOne.mockResolvedValue({
+      mobile: "9876543210",
+      otp: "123456",
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      save: jest.fn(),
+    });
 
     await expect(
       verifyLogin({ mobile: "9876543210", otp: "999999", product: "fdiLoan" })
@@ -742,7 +758,11 @@ describe("customer login (phone OTP)", () => {
   });
 
   it("rejects login verification when the selected product has a recent application", async () => {
-    OTP.findOne.mockResolvedValue({ mobile: "9876543210", otp: "123456" });
+    OTP.findOne.mockResolvedValue({
+      mobile: "9876543210",
+      otp: "123456",
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
     User.findOne.mockResolvedValue({
       _id: "u1",
       mobile: "9876543210",

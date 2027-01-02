@@ -107,7 +107,11 @@ describe("statusService (public status door)", () => {
   });
 
   it("rejects a wrong OTP and an OTP that was never requested", async () => {
-    OTP.findOne.mockResolvedValue({ otp: "123456", save: jest.fn() });
+    OTP.findOne.mockResolvedValue({
+      otp: "123456",
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      save: jest.fn(),
+    });
     await expect(getApplicationStatus({ mobile: "9876543210", otp: "000000" })).rejects.toThrow(
       "Invalid OTP"
     );
@@ -128,7 +132,11 @@ describe("statusService (public status door)", () => {
   });
 
   it("returns the admin-style process view, newest application first", async () => {
-    const otpData = { otp: "123456", save: jest.fn().mockResolvedValue(undefined) };
+    const otpData = {
+      otp: "123456",
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
     OTP.findOne.mockResolvedValue(otpData);
     stubApplications({
       personal: [
@@ -201,7 +209,11 @@ describe("statusService (public status door)", () => {
   });
 
   it("answers with an empty list for a customer who has not applied yet", async () => {
-    OTP.findOne.mockResolvedValue({ otp: "123456", save: jest.fn() });
+    OTP.findOne.mockResolvedValue({
+      otp: "123456",
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      save: jest.fn(),
+    });
     stubApplications({});
 
     const result = await getApplicationStatus({

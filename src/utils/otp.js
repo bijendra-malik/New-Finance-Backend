@@ -36,17 +36,16 @@ const freshOtp = () => {
 /* Simple OTP flows ka validity time. */
 const OTP_TTL_MS = 10 * 60 * 1000;
 
-const otpExpiresAt = (now = Date.now()) => new Date(now + OTP_TTL_MS);
+const otpExpiresAt = () => new Date(Date.now() + OTP_TTL_MS);
 
 /*
-Purane (bina expiresAt wale) documents production me expired maane jaate hain —
-warna STATIC_OTP ke purane 123456 docs hamesha chalte rehte.
+Bina expiresAt wale purane documents expired maane jaate hain — warna purane
+123456 docs hamesha chalte rehte.
 */
-const isOtpExpired = (otpData, now = Date.now()) => {
-  if (!otpData) return true;
-  if (!otpData.expiresAt) return process.env.NODE_ENV === "production";
+const isOtpExpired = (otpData) => {
+  if (!otpData?.expiresAt) return true;
   const expiry = new Date(otpData.expiresAt).getTime();
-  return Number.isNaN(expiry) || expiry <= now;
+  return Number.isNaN(expiry) || expiry <= Date.now();
 };
 
 /** "9876543210" -> "98******10" (response me dikhane ke liye). */
@@ -91,7 +90,6 @@ const matchesHash = (storedHash, submittedHash) => {
 
 module.exports = {
   freshOtp,
-  OTP_TTL_MS,
   otpExpiresAt,
   isOtpExpired,
   maskMobile,

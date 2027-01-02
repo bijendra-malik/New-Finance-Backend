@@ -105,7 +105,6 @@ const requestStatusOtp = async ({ customerId, panNumber, mobile }) => {
     role: customer.role,
     purpose: STATUS_OTP_PURPOSE,
     pendingDetails: null,
-    verifiedAt: null,
     expiresAt: otpExpiresAt(),
   });
 

@@ -544,26 +544,6 @@ const verifyEntry = async ({
   const product = role === USER_ROLE.FRANCHISE ? "" : otpData.product || "";
   const isFranchise = role === USER_ROLE.FRANCHISE;
 
-  if (otpData.verifiedAt) {
-    const Model = isFranchise ? Franchise : User;
-    const account = await Model.findOne({ mobile: accountMobile });
-
-    if (!account) {
-      await OTP.deleteMany({ mobile: verifiedMobile, ...ENTRY_OTP_FILTER });
-      throw badRequest("Account not found. Please request a new OTP.");
-    }
-
-    const payload = buildResponse({ role, account, product });
-
-    /*
-    Token me entry ka product — uske baad apply sirf usi product ka chalta hai
-    (middleware/entryProduct.middleware.js).
-    */
-    return issueToken
-      ? { token: generateToken(account, { product: isFranchise ? "" : product }), ...payload }
-      : payload;
-  }
-
   /*
   Purane (entry se pehle ke) OTP documents me details nahi hoti — unse account
   banana galat hoga, isliye saaf message ke saath form dobara mangwa lete hain.
@@ -642,7 +622,6 @@ const startLogin = async ({ mobile } = {}) => {
     role: USER_ROLE.CUSTOMER,
     purpose: "login",
     pendingDetails: null,
-    verifiedAt: null,
     expiresAt: otpExpiresAt(),
   });
 
